@@ -1,4 +1,4 @@
-"""Extract macOS app icons, including ones that only exist in an asset catalog."""
+"""Render macOS app icons and SF Symbols to PNG through AppKit."""
 
 from __future__ import annotations
 
@@ -16,16 +16,34 @@ _ALIASES = {
     "claude-desktop": "Claude.app",
 }
 
+_SYMBOL_PREFIX = "sf:"
+
 _EXTRACT_JS = """
 ObjC.import('AppKit');
-function run([app, output]) {
+function run([kind, source, output]) {
   const size = 256;
-  const icon = $.NSWorkspace.sharedWorkspace.iconForFile(app);
+  let icon, width = size, height = size;
+  if (kind === 'symbol') {
+    const symbol = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(source, $());
+    if (symbol.isNil()) throw new Error('no SF Symbol named ' + source);
+    icon = symbol.imageWithSymbolConfiguration(
+      $.NSImageSymbolConfiguration.configurationWithPointSizeWeight(200, $.NSFontWeightMedium));
+    const scale = size * 0.86 / Math.max(icon.size.width, icon.size.height);
+    width = icon.size.width * scale;
+    height = icon.size.height * scale;
+  } else {
+    icon = $.NSWorkspace.sharedWorkspace.iconForFile(source);
+  }
   const bitmap = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
     null, size, size, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0);
   $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(bitmap));
   icon.drawInRectFromRectOperationFraction(
-    $.NSMakeRect(0, 0, size, size), $.NSZeroRect, $.NSCompositingOperationCopy, 1);
+    $.NSMakeRect((size - width) / 2, (size - height) / 2, width, height),
+    $.NSZeroRect, $.NSCompositingOperationCopy, 1);
+  if (kind === 'symbol') {
+    $.NSColor.colorWithDeviceRedGreenBlueAlpha(0.804, 0.804, 0.804, 1).set;
+    $.NSRectFillUsingOperation($.NSMakeRect(0, 0, size, size), $.NSCompositingOperationSourceIn);
+  }
   const png = bitmap.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());
   if (!png.writeToFileAtomically(output, true)) throw new Error('cannot write ' + output);
 }
@@ -52,18 +70,22 @@ def find_app(name: str) -> Path | None:
 
 
 def app_icon(name: str, cache_dir: Path) -> Path | None:
-    """Return a cached PNG of the app's icon, or ``None`` when there is no such app."""
-    app = find_app(name)
-    if app is None:
-        return None
-    app = app.resolve()  # macOS badges the icon of a symlink, and Safari.app is one.
-    key = hashlib.sha1(f"{app}:{app.stat().st_mtime_ns}".encode()).hexdigest()[:16]
-    output = cache_dir / f"app-{key}.png"
+    """Return a cached PNG of an app's icon or an SF Symbol (``sf:clipboard``), if it exists."""
+    if name.startswith(_SYMBOL_PREFIX):
+        kind, source, version = "symbol", name.removeprefix(_SYMBOL_PREFIX), ""
+    else:
+        app = find_app(name)
+        if app is None:
+            return None
+        app = app.resolve()  # macOS badges the icon of a symlink, and Safari.app is one.
+        kind, source, version = "app", os.fspath(app), str(app.stat().st_mtime_ns)
+    key = hashlib.sha1(f"{source}:{version}".encode()).hexdigest()[:16]
+    output = cache_dir / f"{kind}-{key}.png"
     if output.is_file():
         return output
     try:
         subprocess.run(
-            ["osascript", "-l", "JavaScript", "-e", _EXTRACT_JS, os.fspath(app), os.fspath(output)],
+            ["osascript", "-l", "JavaScript", "-e", _EXTRACT_JS, kind, source, os.fspath(output)],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=True,
@@ -71,6 +93,6 @@ def app_icon(name: str, cache_dir: Path) -> Path | None:
             timeout=10,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        log.warning("failed to read the icon of %s: %s", app, getattr(exc, "stderr", None) or exc)
+        log.warning("failed to read icon %s: %s", name, getattr(exc, "stderr", None) or exc)
         return None
     return output

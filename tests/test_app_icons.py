@@ -36,6 +36,13 @@ def test_icon_is_extracted_once(apps, tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
+def test_sf_symbol(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **_kwargs: calls.append(argv))
+    icon = app_icons.app_icon("sf:doc.on.doc", tmp_path)
+    assert calls[0][-3:] == ["symbol", "doc.on.doc", str(icon)]
+
+
 def test_failed_extraction_returns_none(apps, tmp_path, monkeypatch):
     def run(argv, **_kwargs):
         raise subprocess.CalledProcessError(1, argv, stderr="boom")

@@ -396,7 +396,8 @@ wins:
 1. `~/.config/ulanzi-niri/icons/<name>` — your own overrides
 2. On macOS, the icon of an installed app: `Safari.app`, or an absolute path to
    any `.app`. `claude-desktop` and `chatgpt` use the Claude and ChatGPT
-   apps when installed
+   apps when installed. `sf:<name>` draws an [SF Symbol](https://developer.apple.com/sf-symbols/),
+   such as `sf:clipboard`
 3. `~/.local/share/icons/`, `/usr/share/icons/`, `/usr/share/pixmaps/` —
    freedesktop icon directories, searched recursively
 4. The bundled widget icons: `antigravity`, `chatgpt`, `claude-desktop`, `gemini`,

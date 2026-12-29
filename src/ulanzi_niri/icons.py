@@ -107,7 +107,7 @@ def resolve_icon_path(name: str) -> Path | None:
     Search order (first match wins):
 
     1. ``~/.config/ulanzi-niri/icons/<name>``  (user override)
-    2. On macOS, the icon of an installed app (``Safari.app``).
+    2. On macOS, an installed app (``Safari.app``) or SF Symbol (``sf:clipboard``).
     3. Freedesktop roots, recursive: ``~/.local/share/icons``,
        ``/usr/share/icons``, ``/usr/share/pixmaps``.
     4. The widget icons shipped in ``data/icons``.

@@ -5,8 +5,8 @@
 #   pos  5..9   row 1 LCD        pos 14..15  plain buttons, left and right
 #   Encoders are [[page.encoder]] with index 0..2.
 #
-# `icon` takes an installed app ("Safari.app"), an absolute path (.icns, .png, .svg),
-# a file name in ~/.config/ulanzi-niri/icons/, or a bundled widget icon ("radius").
+# `icon` takes an installed app ("Safari.app"), an SF Symbol ("sf:clipboard"),
+# an absolute path (.icns, .png, .svg), a file name in ~/.config/ulanzi-niri/icons/, or a bundled widget icon ("radius").
 # niri actions are rejected on macOS.
 
 [device]
@@ -38,11 +38,13 @@ on_press = { type = "url", url = "https://www.google.com" }
 [[page.button]]
 pos = 5
 label = "Copy"
+icon = "sf:doc.on.doc"
 on_press = { type = "keys", combo = "cmd+c" }
 
 [[page.button]]
 pos = 6
 label = "Paste"
+icon = "sf:doc.on.clipboard"
 on_press = { type = "keys", combo = "cmd+v" }
 
 [[page.button]]
@@ -55,6 +57,7 @@ on_press = { type = "keys", combo = "cmd+shift+4" }
 [[page.button]]
 pos = 8
 label = "Shrug"
+icon = "sf:person.fill.questionmark"
 on_press = { type = "keys", keys = "¯\\_(ツ)_/¯" }
 
 [[page.button]]
