@@ -9,6 +9,8 @@ from datetime import datetime
 
 import psutil
 
+from . import host, macos_memory
+
 try:
     import pynvml
 except ImportError:  # pragma: no cover - only when nvidia-ml-py is absent
@@ -32,7 +34,7 @@ class StatsSnapshot:
     def sample(cls, time_format: str = "%H:%M:%S") -> StatsSnapshot:
         return cls(
             cpu=int(round(psutil.cpu_percent(interval=None))),
-            mem=int(round(psutil.virtual_memory().percent)),
+            mem=memory_percent(),
             gpu=gpu_percent(),
             time=datetime.now().strftime(time_format),
         )
@@ -41,6 +43,16 @@ class StatsSnapshot:
 def prime_cpu_sampler() -> None:
     """Call once at startup so the first sample isn't 0.0."""
     psutil.cpu_percent(interval=None)
+
+
+def memory_percent() -> int:
+    memory = psutil.virtual_memory()
+    if host.is_macos():
+        try:
+            return round(100 * macos_memory.used_bytes() / memory.total)
+        except OSError:
+            log.debug("falling back to psutil memory usage", exc_info=True)
+    return round(memory.percent)
 
 
 def gpu_percent() -> int:
