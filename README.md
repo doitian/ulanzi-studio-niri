@@ -2,8 +2,8 @@
 
 [![PyPI version](https://img.shields.io/pypi/v/ulanzi-studio-niri)](https://pypi.org/project/ulanzi-studio-niri/)
 
-Linux daemon for the **Ulanzi Stream Controller D200X**, with
-[Niri](https://github.com/YaLTeR/niri) integration.
+Linux and macOS daemon for the **Ulanzi Stream Controller D200X**, with
+[Niri](https://github.com/YaLTeR/niri) integration on Linux.
 
 Bind buttons and encoders to desktop actions, commands, media controls, keystrokes,
 and pages. Display clocks, system stats, AI usage, and coding-agent session counts.
@@ -24,9 +24,13 @@ path if needed and replug the device afterward. Without systemd, run
 `ulanzi-niri run` manually. See [installation details](docs/guide.md#installation)
 for pip installation and setup options.
 
+On macOS, skip `admin-setup`; `setup` installs a launchd agent. See
+[macOS](docs/guide.md#macos).
+
 Edit `~/.config/ulanzi-niri/config.toml` using the
 [example config](src/ulanzi_niri/data/config.toml). Install the external tools used
-by your actions (such as `niri`, `playerctl`, or `wtype`); icons are not bundled.
+by your actions (such as `niri`, `playerctl`, or `wtype`); only the agent and usage widget
+icons are bundled.
 
 ```sh
 ulanzi-niri doctor                 # check your environment
@@ -39,6 +43,7 @@ ulanzi-niri agent-status --json     # read cached agent counts
 
 - [Configuration, pages, and icons](docs/guide.md#configuration)
 - [AI usage widgets](docs/guide.md#ai-usage-widgets) · [Agent status](docs/guide.md#agent-status)
+- [macOS](docs/guide.md#macos)
 - [Keyboard control](docs/guide.md#keyboard-control)
 - [D200X inputs](docs/guide.md#hardware) · [AU05 keepalive](docs/guide.md#au05-keepalive)
 - [Releases](docs/guide.md#releases) · [Changelog](CHANGELOG.md)

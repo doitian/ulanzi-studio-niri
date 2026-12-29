@@ -7,18 +7,20 @@ small-window subsystem).
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import io
 import logging
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from . import app_icons, host
 from .config import LabelConfig
 
 log = logging.getLogger(__name__)
@@ -53,6 +55,10 @@ def _system_icon_roots() -> tuple[Path, ...]:
         Path("/usr/share/icons"),
         Path("/usr/share/pixmaps"),
     )
+
+
+def _bundled_icons_dir() -> Path:
+    return Path(__file__).parent / "data" / "icons"
 
 
 def _infer_size(path: Path) -> int:
@@ -101,8 +107,10 @@ def resolve_icon_path(name: str) -> Path | None:
     Search order (first match wins):
 
     1. ``~/.config/ulanzi-niri/icons/<name>``  (user override)
-    2. Freedesktop roots, recursive: ``~/.local/share/icons``,
+    2. On macOS, an installed app (``Safari.app``) or SF Symbol (``sf:clipboard``).
+    3. Freedesktop roots, recursive: ``~/.local/share/icons``,
        ``/usr/share/icons``, ``/usr/share/pixmaps``.
+    4. The widget icons shipped in ``data/icons``.
 
     Names containing a ``.`` are treated as literal filenames. Bare names
     are resolved against ``<name>.png``, ``<name>.xpm`` then ``<name>.svg``
@@ -121,11 +129,16 @@ def resolve_icon_path(name: str) -> Path | None:
             if p.is_file():
                 return p
 
+    if host.is_macos():
+        app = app_icons.app_icon(name, _cache_root())
+        if app is not None:
+            return app
+
     for root in _system_icon_roots():
         hit = _walk_for_icon(root, candidates)
         if hit is not None:
             return hit
-    return None
+    return _walk_for_icon(_bundled_icons_dir(), candidates)
 
 
 @dataclass(frozen=True)
@@ -148,6 +161,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     ]
     for c in candidates:
         if Path(c).is_file():
@@ -191,12 +205,28 @@ def _recolor_svg(data: bytes, color_hex: str) -> bytes:
     return text.encode("utf-8")
 
 
+@contextlib.contextmanager
+def _homebrew_libraries() -> Iterator[None]:
+    """Let ``ctypes.util.find_library`` see Homebrew, which uv's Python does not search."""
+    key = "DYLD_FALLBACK_LIBRARY_PATH"
+    previous = os.environ.get(key)
+    if not host.is_macos() or previous is not None:
+        yield
+        return
+    os.environ[key] = "/opt/homebrew/lib:/usr/local/lib:/usr/lib"
+    try:
+        yield
+    finally:
+        del os.environ[key]
+
+
 def _load_icon_image(path: str, target_h: int, color_hex: str) -> Image.Image:
     """Open ``path`` as RGBA. SVGs are rasterized at ``target_h`` via cairosvg
     and recolored to ``color_hex`` so themed glyphs remain visible on the
     tile background."""
     if path.lower().endswith(".svg"):
-        import cairosvg
+        with _homebrew_libraries():
+            import cairosvg
 
         with open(path, "rb") as fh:
             svg = _recolor_svg(fh.read(), color_hex)

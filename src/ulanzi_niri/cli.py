@@ -8,14 +8,22 @@ import json
 import logging
 import os
 import socket
+import subprocess
 import sys
 import time
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .config import control_socket_path, default_config_path, load_config
+from . import host
+from .config import (
+    UnsupportedConfigError,
+    control_socket_path,
+    default_config_path,
+    load_config,
+)
 from .log import configure as configure_logging
+from .protocol import hid_macos
 from .protocol.manager import find_device_path, open_device
 
 if TYPE_CHECKING:
@@ -120,7 +128,17 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging(getattr(args, "log_level", None))
+    try:
+        return _run_command(args)
+    except UnsupportedConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if host.is_macos():
+            hid_macos.shutdown()
 
+
+def _run_command(args: argparse.Namespace) -> int:
     cmd = args.cmd
     if cmd == "run":
         return _cmd_run(args)
@@ -191,7 +209,6 @@ def _send_control(request: str) -> int:
     sock.settimeout(CONTROL_REPLY_TIMEOUT)
     try:
         sock.sendall((request + "\n").encode())
-        sock.shutdown(socket.SHUT_WR)
         raw = sock.makefile().readline()
     except TimeoutError:
         print("driver busy", file=sys.stderr)
@@ -251,16 +268,49 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"device path:   {path!r}")
         dev = open_device()
         if dev is None:
-            print("device open:   FAILED (likely missing udev rule; run sudo ulanzi-niri admin-setup)")
+            hint = (
+                "another app may hold it; quit Ulanzi Studio and retry"
+                if host.is_macos()
+                else "likely missing udev rule; run sudo ulanzi-niri admin-setup"
+            )
+            print(f"device open:   FAILED ({hint})")
         else:
             print("device open:   ok")
             dev.close()
-    for tool in ("niri", "playerctl", "wpctl", "wtype", "ydotool"):
-        from shutil import which
+    from shutil import which
 
+    if host.is_macos():
+        print(f"hammerspoon:   {_hammerspoon_status()}")
+        tools: tuple[str, ...] = ("osascript", "agent-berth", "claude", "codex", "pi", "omp", "agy")
+    else:
+        tools = ("niri", "playerctl", "wpctl", "wtype", "ydotool")
+    for tool in tools:
         present = which(tool)
         print(f"  {tool:10}{'present at ' + present if present else 'not found'}")
     return 0
+
+
+def _hammerspoon_status() -> str:
+    from .actions import hammerspoon
+
+    cli = hammerspoon.find_cli()
+    if cli is None:
+        return "not found (needed for keys and media track actions)"
+    try:
+        result = subprocess.run(
+            hammerspoon.argv(cli, "return hs.accessibilityState()"),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"ERROR {exc}"
+    if result.returncode != 0:
+        return 'not reachable (start it and add require("hs.ipc") to ~/.hammerspoon/init.lua)'
+    if result.stdout.strip() != "true":
+        return "MISSING Accessibility permission (System Settings > Privacy & Security)"
+    return "ok"
 
 
 def _cmd_version() -> int:
@@ -304,7 +354,7 @@ def _format_usage_report(data: dict | None) -> tuple[str, bool]:
 
     provider_names = [
         name
-        for name in ("claude", "codex", "opencode-go", "moonshot", "xai", "kimi-code")
+        for name in ("claude", "codex", "opencode-go", "moonshot", "xai", "kimi-code", "agy", "radius")
         if name in providers
     ]
     provider_names.extend(sorted(name for name in providers if name not in provider_names))
@@ -322,9 +372,12 @@ def _format_usage_report(data: dict | None) -> tuple[str, bool]:
 
     for provider_name in provider_names:
         provider = providers[provider_name]
-        title = {"opencode-go": "OpenCode Go", "xai": "xAI", "kimi-code": "Kimi Code"}.get(
-            provider_name, provider_name.capitalize()
-        )
+        title = {
+            "opencode-go": "OpenCode Go",
+            "xai": "xAI",
+            "kimi-code": "Kimi Code",
+            "agy": "Antigravity",
+        }.get(provider_name, provider_name.capitalize())
         if not isinstance(provider, dict):
             sections.append(f"{title}: unavailable (invalid response)")
             continue
@@ -382,7 +435,6 @@ def _read_cached_usage(timeout: float, *, refresh: bool = False) -> UsageFetchRe
             sock.connect(str(path))
             sock.settimeout(timeout)
             sock.sendall(b"ai-usage --refresh\n" if refresh else b"ai-usage\n")
-            sock.shutdown(socket.SHUT_WR)
             with sock.makefile(encoding="utf-8") as stream:
                 reply = stream.readline()
     except TimeoutError as exc:
@@ -432,7 +484,6 @@ def _read_cached_agent_status(timeout: float, *, refresh: bool = False) -> dict:
             sock.connect(str(path))
             sock.settimeout(timeout)
             sock.sendall(b"agent-status --refresh\n" if refresh else b"agent-status\n")
-            sock.shutdown(socket.SHUT_WR)
             with sock.makefile(encoding="utf-8") as stream:
                 reply = stream.readline()
     except TimeoutError as exc:
@@ -585,6 +636,9 @@ def _cmd_sniff(args: argparse.Namespace) -> int:
 
 
 def _cmd_install_udev() -> int:
+    if host.is_macos():
+        print("macOS needs no udev rule; nothing to install")
+        return 0
     rule = resources.files("ulanzi_niri.data").joinpath("70-ulanzi-d200x.rules")
     rule_text = rule.read_text()
     target = "/etc/udev/rules.d/70-ulanzi-d200x.rules"

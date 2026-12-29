@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import argparse
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
+import time
 from importlib import resources
 from pathlib import Path
 
+from . import host
 from .config import default_config_path, load_config
 
 RULE_PATH = Path("/etc/udev/rules.d/70-ulanzi-d200x.rules")
 SERVICE_NAME = "ulanzi-niri.service"
 SYSTEMD_RUNTIME = Path("/run/systemd/system")
+LAUNCHD_LABEL = "io.github.doitian.ulanzi-niri"
 
 
 def _resource(name: str) -> str:
@@ -26,7 +30,7 @@ def install_config() -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         with target.open("x", encoding="utf-8") as stream:
-            stream.write(_resource("config.toml"))
+            stream.write(_resource("config.macos.toml" if host.is_macos() else "config.toml"))
     except FileExistsError:
         print(f"Keeping existing config: {target}")
     else:
@@ -53,6 +57,9 @@ def install_udev() -> None:
 
 
 def admin_setup() -> int:
+    if host.is_macos():
+        print("macOS needs no admin setup; run ulanzi-niri setup")
+        return 0
     if os.geteuid() != 0:
         print("error: run sudo ulanzi-niri admin-setup to install the udev rule", file=sys.stderr)
         return 1
@@ -72,7 +79,60 @@ def _unit_quote(value: str) -> str:
     return f'"{value}"'
 
 
+def _launchctl(*args: str) -> bool:
+    return subprocess.run(["launchctl", *args], capture_output=True).returncode == 0
+
+
+def _install_launch_agent(*, start: bool) -> None:
+    config = default_config_path().absolute()
+    if start:
+        load_config(config)
+    log_path = Path.home() / "Library" / "Logs" / "ulanzi-niri.log"
+    target = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist"
+    environment = {"PATH": os.environ.get("PATH", os.defpath)}
+    if xdg_config := os.environ.get("XDG_CONFIG_HOME"):
+        environment["XDG_CONFIG_HOME"] = xdg_config
+    plist = {
+        "Label": LAUNCHD_LABEL,
+        "ProgramArguments": [
+            os.path.abspath(sys.executable), "-m", "ulanzi_niri", "run", "--config", str(config),
+        ],
+        # launchd's own PATH lacks Homebrew and ~/.local/bin, where hs, agent-berth,
+        # and the agent CLIs live.
+        "EnvironmentVariables": environment,
+        "RunAtLoad": True,
+        "KeepAlive": {"SuccessfulExit": False},
+        "ProcessType": "Interactive",
+        "StandardOutPath": str(log_path),
+        "StandardErrorPath": str(log_path),
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(plistlib.dumps(plist))
+    print(f"Installed service: {target}")
+
+    domain = f"gui/{os.getuid()}"
+    service = f"{domain}/{LAUNCHD_LABEL}"
+    if not start:
+        if not _launchctl("print", service):
+            # Otherwise launchd would start it at the next login.
+            _launchctl("disable", service)
+        return
+    _launchctl("enable", service)
+    _launchctl("bootout", service)
+    # bootout returns before the old job is gone, and bootstrap fails until then.
+    for _ in range(20):
+        if _launchctl("bootstrap", domain, str(target)):
+            print(f"Enabled and started service. Log: {log_path}")
+            return
+        time.sleep(0.25)
+    raise OSError(f"launchctl could not start {service}; see {log_path}")
+
+
 def install_service(*, start: bool) -> None:
+    if host.is_macos():
+        _install_launch_agent(start=start)
+        return
     if shutil.which("systemctl") is None or not SYSTEMD_RUNTIME.is_dir():
         print(
             "warning: systemd is not available; skipping user service setup. "
@@ -106,7 +166,7 @@ def setup(args: argparse.Namespace) -> int:
         print("error: run setup as your desktop user; use admin-setup for udev",
               file=sys.stderr)
         return 1
-    if not udev_configured():
+    if not host.is_macos() and not udev_configured():
         print("udev rule missing, outdated, or unreadable; run sudo ulanzi-niri admin-setup",
               file=sys.stderr)
     try:

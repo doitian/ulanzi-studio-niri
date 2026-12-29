@@ -1,0 +1,249 @@
+# Example macOS config for ulanzi-niri (Ulanzi Stream Controller D200X).
+# Location: ~/.config/ulanzi-niri/config.toml
+#
+#   pos  0..4   row 0 LCD        pos 10..12  row 2 LCD (pos 13 is the wide tile)
+#   pos  5..9   row 1 LCD        pos 14..15  plain buttons, left and right
+#   Encoders are [[page.encoder]] with index 0..2.
+#
+# `icon` takes an installed app ("Safari.app"), an SF Symbol ("sf:clipboard"),
+# an absolute path (.icns, .png, .svg), a file name in ~/.config/ulanzi-niri/icons/,
+# or a bundled widget icon ("radius").
+# niri actions are rejected on macOS.
+
+[device]
+brightness = 70
+
+[label]
+color = "CDCDCD"
+size = 28
+
+# ----------------------------------------------------------------------- main page
+[[page]]
+name = "main"
+layer = "home"
+default = true
+
+[[page.button]]
+pos = 0
+label = "Herdr"
+icon = "Herdr.app"
+on_press = { type = "exec", cmd = "open -a 'Herdr'" }
+
+[[page.button]]
+pos = 1
+label = "Dia"
+icon = "Dia.app"
+on_press = { type = "exec", cmd = "open -a 'Dia'" }
+
+[[page.button]]
+pos = 2
+label = "Pi Roam"
+icon = "Pi Roam.app"
+on_press = { type = "exec", cmd = "open -a 'Pi Roam'" }
+
+[[page.button]]
+pos = 3
+label = "Claude Duet"
+icon = "Claude Duet.app"
+on_press = { type = "exec", cmd = "open -a 'Claude Duet'" }
+
+[[page.button]]
+pos = 4
+label = "Obsidian"
+icon = "Obsidian.app"
+on_press = { type = "exec", cmd = "open -a 'Obsidian'" }
+
+[[page.button]]
+pos = 10
+label = "Term"
+icon = "Terminal.app"
+on_press = { type = "exec", cmd = "open -a Terminal" }
+
+[[page.button]]
+pos = 11
+label = "Web"
+icon = "Safari.app"
+on_press = { type = "url", url = "https://www.google.com" }
+
+# Shortcuts go through Hammerspoon. Modifiers: cmd, alt, ctrl, shift, fn.
+[[page.button]]
+pos = 5
+label = "Copy"
+icon = "sf:doc.on.doc"
+on_press = { type = "keys", combo = "cmd+c" }
+
+[[page.button]]
+pos = 6
+label = "Paste"
+icon = "sf:doc.on.clipboard"
+on_press = { type = "keys", combo = "cmd+v" }
+
+[[page.button]]
+pos = 7
+label = "Snip"
+icon = "Screenshot.app"
+on_press = { type = "keys", combo = "cmd+shift+4" }
+
+# `keys` types text instead.
+[[page.button]]
+pos = 8
+label = "Shrug"
+icon = "sf:person.fill.questionmark"
+on_press = { type = "keys", keys = "¯\\_(ツ)_/¯" }
+
+[[page.button]]
+pos = 14
+label = "Prev"
+on_press = { type = "page", cycle = -1 }
+
+[[page.button]]
+pos = 15
+label = "Next"
+on_press = { type = "page", cycle = 1 }
+
+[page.wide_tile]
+mode = "stats"
+
+[[page.encoder]]
+index = 0
+label = "Vol"
+on_press = { type = "media", cmd = "mute" }
+on_rotate_cw = { type = "media", cmd = "vol-up", step = 2 }
+on_rotate_ccw = { type = "media", cmd = "vol-down", step = 2 }
+
+[[page.encoder]]
+index = 1
+label = "Track"
+on_press = { type = "media", cmd = "play-pause" }
+on_rotate_cw = { type = "media", cmd = "next" }
+on_rotate_ccw = { type = "media", cmd = "prev" }
+
+# Turn the third knob to change desktop, press it for Mission Control, or turn it
+# while pressed for deck brightness. Arrow shortcuts need fn, as on a real keyboard.
+[[page.encoder]]
+index = 2
+label = "Desktop"
+on_press = { type = "exec", cmd = "open -a 'Mission Control'" }
+on_rotate_cw = { type = "keys", combo = "ctrl+fn+right" }
+on_rotate_ccw = { type = "keys", combo = "ctrl+fn+left" }
+on_press_rotate_cw = { type = "brightness", delta = 5 }
+on_press_rotate_ccw = { type = "brightness", delta = -5 }
+
+# ----------------------------------------------------------------------- agents page
+# Row 0: agent-berth session counts. Rows 1 and 2: remaining model quota.
+# gauge = "bars" adds side bars to day-based windows: quota left on the left,
+# window time left on the right.
+[[page]]
+name = "agents"
+layer = "home"
+
+[[page.agent_status]]
+pos = 0
+agent = "pi"
+
+[[page.agent_status]]
+pos = 1
+agent = "agy"
+
+[[page.agent_status]]
+pos = 2
+agent = "claude"
+
+[[page.agent_status]]
+pos = 3
+agent = "omp"
+
+[[page.agent_status]]
+pos = 4
+agent = "all"
+
+[[page.ai_usage]]
+pos = 5
+provider = "radius"
+limit = "monthly"
+label = "MONTH"
+icon = "radius"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 6
+provider = "agy"
+limit = "weekly"
+icon = "antigravity"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 7
+provider = "claude"
+limit = "seven_day"
+icon = "claude-desktop"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 8
+provider = "claude"
+limit = "seven_day_fable"
+icon = "claude-desktop"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 9
+provider = "codex"
+limit = "seven_day"
+icon = "chatgpt"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 10
+provider = "radius"
+limit = "balance"
+icon = "radius"
+
+[[page.ai_usage]]
+pos = 11
+provider = "agy"
+limit = "five_hour"
+icon = "antigravity"
+
+[[page.ai_usage]]
+pos = 12
+provider = "claude"
+limit = "five_hour"
+icon = "claude-desktop"
+
+[[page.button]]
+pos = 14
+label = "Prev"
+on_press = { type = "page", cycle = -1 }
+
+[[page.button]]
+pos = 15
+label = "Next"
+on_press = { type = "page", cycle = 1 }
+
+[page.wide_tile]
+mode = "time-weekday"
+
+# Knobs belong to a page, so they are repeated here.
+[[page.encoder]]
+index = 0
+label = "Vol"
+on_press = { type = "media", cmd = "mute" }
+on_rotate_cw = { type = "media", cmd = "vol-up", step = 2 }
+on_rotate_ccw = { type = "media", cmd = "vol-down", step = 2 }
+
+[[page.encoder]]
+index = 1
+label = "Track"
+on_press = { type = "media", cmd = "play-pause" }
+on_rotate_cw = { type = "media", cmd = "next" }
+on_rotate_ccw = { type = "media", cmd = "prev" }
+
+[[page.encoder]]
+index = 2
+label = "Desktop"
+on_press = { type = "exec", cmd = "open -a 'Mission Control'" }
+on_rotate_cw = { type = "keys", combo = "ctrl+fn+right" }
+on_rotate_ccw = { type = "keys", combo = "ctrl+fn+left" }
+on_press_rotate_cw = { type = "brightness", delta = 5 }
+on_press_rotate_ccw = { type = "brightness", delta = -5 }

@@ -9,6 +9,8 @@ from datetime import datetime
 
 import psutil
 
+from . import host, macos_gpu, macos_memory
+
 try:
     import pynvml
 except ImportError:  # pragma: no cover - only when nvidia-ml-py is absent
@@ -19,6 +21,7 @@ log = logging.getLogger(__name__)
 _nvml_lock = threading.Lock()
 _nvml_state: str = "unknown"  # "unknown" | "ready" | "failed"
 _nvml_handle: object | None = None
+_macos_gpu = macos_gpu.UtilizationReader()
 
 
 @dataclass
@@ -32,7 +35,7 @@ class StatsSnapshot:
     def sample(cls, time_format: str = "%H:%M:%S") -> StatsSnapshot:
         return cls(
             cpu=int(round(psutil.cpu_percent(interval=None))),
-            mem=int(round(psutil.virtual_memory().percent)),
+            mem=memory_percent(),
             gpu=gpu_percent(),
             time=datetime.now().strftime(time_format),
         )
@@ -43,8 +46,24 @@ def prime_cpu_sampler() -> None:
     psutil.cpu_percent(interval=None)
 
 
+def memory_percent() -> int:
+    memory = psutil.virtual_memory()
+    if host.is_macos():
+        try:
+            return round(100 * macos_memory.used_bytes() / memory.total)
+        except OSError:
+            log.debug("falling back to psutil memory usage", exc_info=True)
+    return round(memory.percent)
+
+
 def gpu_percent() -> int:
-    """GPU utilization percent (0..100) or 0 when no NVIDIA GPU is available."""
+    """GPU utilization percent (0..100), or 0 without a macOS or NVIDIA GPU to read."""
+    if host.is_macos():
+        try:
+            return _macos_gpu.percent()
+        except OSError:
+            log.debug("GPU usage unavailable", exc_info=True)
+            return 0
     if not _ensure_nvml():
         return 0
     assert _nvml_handle is not None

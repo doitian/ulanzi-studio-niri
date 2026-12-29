@@ -588,9 +588,13 @@ async def test_fetch_usage_combines_providers(monkeypatch) -> None:
     monkeypatch.setattr(ai_usage, "_fetch_moonshot", lambda _timeout: PROVIDERS["moonshot"])
     monkeypatch.setattr(ai_usage, "_fetch_xai", lambda _timeout: PROVIDERS["xai"])
     monkeypatch.setattr(ai_usage, "_fetch_kimi_code", lambda _timeout: PROVIDERS["kimi-code"])
+    monkeypatch.setattr(ai_usage, "_fetch_agy", lambda _timeout: PROVIDERS["claude"])
+    monkeypatch.setattr(ai_usage, "_fetch_radius", lambda _timeout: PROVIDERS["moonshot"])
     result = await ai_usage.fetch_usage()
     assert result.status is FetchStatus.OK
-    assert result.data == {"providers": PROVIDERS}
+    assert result.data == {
+        "providers": {**PROVIDERS, "agy": PROVIDERS["claude"], "radius": PROVIDERS["moonshot"]}
+    }
 
 
 async def test_fetch_usage_preserves_provider_error(monkeypatch) -> None:
@@ -605,6 +609,8 @@ async def test_fetch_usage_preserves_provider_error(monkeypatch) -> None:
     monkeypatch.setattr(ai_usage, "_fetch_moonshot", lambda _timeout: PROVIDERS["moonshot"])
     monkeypatch.setattr(ai_usage, "_fetch_xai", lambda _timeout: PROVIDERS["xai"])
     monkeypatch.setattr(ai_usage, "_fetch_kimi_code", lambda _timeout: PROVIDERS["kimi-code"])
+    monkeypatch.setattr(ai_usage, "_fetch_agy", lambda _timeout: PROVIDERS["claude"])
+    monkeypatch.setattr(ai_usage, "_fetch_radius", lambda _timeout: PROVIDERS["moonshot"])
     result = await ai_usage.fetch_usage()
     assert result.status is FetchStatus.ERROR
     assert result.data == {
@@ -615,6 +621,8 @@ async def test_fetch_usage_preserves_provider_error(monkeypatch) -> None:
             "moonshot": PROVIDERS["moonshot"],
             "xai": PROVIDERS["xai"],
             "kimi-code": PROVIDERS["kimi-code"],
+            "agy": PROVIDERS["claude"],
+            "radius": PROVIDERS["moonshot"],
         }
     }
 
@@ -1696,6 +1704,8 @@ async def test_fetch_usage_timeout(monkeypatch) -> None:
     monkeypatch.setattr(ai_usage, "_fetch_moonshot", timed_out)
     monkeypatch.setattr(ai_usage, "_fetch_xai", timed_out)
     monkeypatch.setattr(ai_usage, "_fetch_kimi_code", timed_out)
+    monkeypatch.setattr(ai_usage, "_fetch_agy", timed_out)
+    monkeypatch.setattr(ai_usage, "_fetch_radius", timed_out)
     result = await ai_usage.fetch_usage(timeout=0.1)
     assert result.status is FetchStatus.TIMEOUT
     assert result.data is None
@@ -1997,6 +2007,8 @@ async def test_fetch_usage_propagates_proxy_to_workers() -> None:
             "_fetch_moonshot",
             "_fetch_xai",
             "_fetch_kimi_code",
+            "_fetch_agy",
+            "_fetch_radius",
         )
     }
     for name in original:
@@ -2006,7 +2018,7 @@ async def test_fetch_usage_propagates_proxy_to_workers() -> None:
     finally:
         for name, func in original.items():
             setattr(ai_usage, name, func)
-    assert seen == ["http://127.0.0.1:7890"] * 6
+    assert seen == ["http://127.0.0.1:7890"] * 8
     assert ai_usage._http_proxy.get() == ""
 
 

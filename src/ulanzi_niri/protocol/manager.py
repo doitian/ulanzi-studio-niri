@@ -1,8 +1,9 @@
-"""Discover and open the D200X via raw /dev/hidraw devices.
+"""Discover and open the D200X.
 
-We bypass libhidapi entirely: the PyPI hidapi wheel ships with a libusb
-backend that conflicts with the kernel's usbhid driver. Reading/writing
-/dev/hidrawN directly works around this and removes a native dependency.
+On macOS this goes through hidapi (see hid_macos.py). On Linux we bypass
+libhidapi entirely: the PyPI hidapi wheel ships with a libusb backend that
+conflicts with the kernel's usbhid driver. Reading/writing /dev/hidrawN
+directly works around this and removes a native dependency.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import host
+from .hid_macos import HidapiHandle, enumerate_interfaces
 from .ulanzi_d200x import UlanziD200XDevice
 
 log = logging.getLogger(__name__)
@@ -117,8 +120,15 @@ class HidrawHandle:
             pass
 
 
-def find_device_path() -> Path | None:
-    """Return the /dev/hidrawN path for the D200X control interface (interface 0)."""
+def find_device_path() -> Path | str | None:
+    """Return the D200X control interface (interface 0): /dev/hidrawN or an IOKit path."""
+    if host.is_macos():
+        for interface, hid_path in enumerate_interfaces(
+            UlanziD200XDevice.USB_VENDOR_ID, UlanziD200XDevice.USB_PRODUCT_ID
+        ):
+            if interface == UlanziD200XDevice.USB_INTERFACE:
+                return hid_path.decode()
+        return None
     for info in _enumerate_hidraw(
         UlanziD200XDevice.USB_VENDOR_ID, UlanziD200XDevice.USB_PRODUCT_ID
     ):
@@ -132,10 +142,15 @@ def open_device() -> UlanziD200XDevice | None:
     path = find_device_path()
     if path is None:
         return None
+    handle: HidapiHandle | HidrawHandle
     try:
-        handle = HidrawHandle(path)
+        if host.is_macos():
+            handle = HidapiHandle(str(path).encode())
+        else:
+            handle = HidrawHandle(Path(path))
     except OSError as exc:
-        log.warning("failed to open %s: %s (check udev rule and group membership)", path, exc)
+        hint = "" if host.is_macos() else " (check udev rule and group membership)"
+        log.warning("failed to open %s: %s%s", path, exc, hint)
         return None
     handle.set_nonblocking(True)
     return UlanziD200XDevice(handle)

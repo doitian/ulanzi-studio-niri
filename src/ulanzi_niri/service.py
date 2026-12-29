@@ -131,7 +131,7 @@ class Service:
     async def start_control(self) -> bool:
         path = control_socket_path()
         if path is None:
-            log.warning("XDG_RUNTIME_DIR unset; control socket disabled")
+            log.warning("no runtime directory (XDG_RUNTIME_DIR unset); control socket disabled")
             return False
         if await self._control_path_in_use(path):
             log.warning("control socket already in use; not binding")
