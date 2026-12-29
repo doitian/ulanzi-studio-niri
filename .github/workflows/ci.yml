@@ -20,6 +20,10 @@ jobs:
         # Minimum supported and latest stable
         python-version: ["3.11", "3.14"]
         os: [ubuntu-latest, macos-latest]
+    env:
+      # pyproject.toml prefers the system Python, which ignores the matrix version.
+      UV_PYTHON: ${{ matrix.python-version }}
+      UV_PYTHON_PREFERENCE: managed
     steps:
       - uses: actions/checkout@v5
 
@@ -30,6 +34,10 @@ jobs:
 
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
+
+      - name: Install cairo
+        if: runner.os == 'macOS'
+        run: brew install cairo
 
       - name: Install dependencies
         run: uv sync --all-extras --dev

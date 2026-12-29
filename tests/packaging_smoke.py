@@ -14,7 +14,7 @@ from ulanzi_niri.config import load_config
 package = resources.files("ulanzi_niri.data")
 for name in ("config.toml", "config.macos.toml", "70-ulanzi-d200x.rules", "ulanzi-niri.service"):
     assert package.joinpath(name).read_text(encoding="utf-8")
-assert not package.joinpath("icons").is_dir()
+assert package.joinpath("icons", "claude-desktop.png").is_file()
 assert Path(ulanzi_niri.__file__).is_relative_to(Path(sys.prefix))
 
 with tempfile.TemporaryDirectory() as directory:

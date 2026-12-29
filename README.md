@@ -29,7 +29,8 @@ On macOS, skip `admin-setup`; `setup` installs a launchd agent. See
 
 Edit `~/.config/ulanzi-niri/config.toml` using the
 [example config](src/ulanzi_niri/data/config.toml). Install the external tools used
-by your actions (such as `niri`, `playerctl`, or `wtype`); icons are not bundled.
+by your actions (such as `niri`, `playerctl`, or `wtype`); only the agent and usage widget
+icons are bundled.
 
 ```sh
 ulanzi-niri doctor                 # check your environment

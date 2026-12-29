@@ -5,8 +5,9 @@
 #   pos  5..9   row 1 LCD        pos 14..15  plain buttons, left and right
 #   Encoders are [[page.encoder]] with index 0..2.
 #
-# `icon` takes an absolute path (.icns, .png, .svg) or a file name in
-# ~/.config/ulanzi-niri/icons/. niri actions are rejected on macOS.
+# `icon` takes an installed app ("Safari.app"), an absolute path (.icns, .png, .svg),
+# a file name in ~/.config/ulanzi-niri/icons/, or a bundled widget icon ("radius").
+# niri actions are rejected on macOS.
 
 [device]
 brightness = 70
@@ -24,12 +25,13 @@ default = true
 [[page.button]]
 pos = 0
 label = "Term"
-icon = "/System/Applications/Utilities/Terminal.app/Contents/Resources/Terminal.icns"
+icon = "Terminal.app"
 on_press = { type = "exec", cmd = "open -a Terminal" }
 
 [[page.button]]
 pos = 1
 label = "Web"
+icon = "Safari.app"
 on_press = { type = "url", url = "https://www.google.com" }
 
 # Shortcuts go through Hammerspoon. Modifiers: cmd, alt, ctrl, shift, fn.
@@ -46,6 +48,7 @@ on_press = { type = "keys", combo = "cmd+v" }
 [[page.button]]
 pos = 7
 label = "Snip"
+icon = "Screenshot.app"
 on_press = { type = "keys", combo = "cmd+shift+4" }
 
 # `keys` types text instead.
@@ -89,6 +92,8 @@ on_rotate_ccw = { type = "brightness", delta = -5 }
 
 # ----------------------------------------------------------------------- agents page
 # Row 0: agent-berth session counts. Rows 1 and 2: remaining model quota.
+# gauge = "bars" adds side bars to day-based windows: quota left on the left,
+# window time left on the right.
 [[page]]
 name = "agents"
 layer = "home"
@@ -96,69 +101,69 @@ layer = "home"
 [[page.agent_status]]
 pos = 0
 agent = "claude"
-icon = ""
 
 [[page.agent_status]]
 pos = 1
 agent = "pi"
-icon = ""
 
 [[page.agent_status]]
 pos = 2
 agent = "omp"
-icon = ""
 
 [[page.agent_status]]
 pos = 3
 agent = "agy"
-icon = ""
 
 [[page.agent_status]]
 pos = 4
 agent = "all"
-icon = ""
 
 [[page.ai_usage]]
 pos = 5
 provider = "claude"
 limit = "five_hour"
-label = "Claude 5H"
+icon = "claude-desktop"
 
 [[page.ai_usage]]
 pos = 6
 provider = "claude"
 limit = "seven_day"
-label = "Claude 7D"
+icon = "claude-desktop"
+gauge = "bars"
 
 [[page.ai_usage]]
 pos = 7
 provider = "codex"
 limit = "seven_day"
-label = "Codex 7D"
+icon = "chatgpt"
+gauge = "bars"
 
 [[page.ai_usage]]
 pos = 8
 provider = "agy"
 limit = "five_hour"
-label = "AGY 5H"
+icon = "antigravity"
 
 [[page.ai_usage]]
 pos = 9
 provider = "agy"
 limit = "weekly"
-label = "AGY 7D"
+icon = "antigravity"
+gauge = "bars"
 
 [[page.ai_usage]]
 pos = 10
 provider = "radius"
 limit = "monthly"
-label = "Radius"
+label = "MONTH"
+icon = "radius"
+gauge = "bars"
 
 [[page.ai_usage]]
 pos = 11
 provider = "radius"
 limit = "balance"
-label = "Rad PAYG"
+icon = "radius"
 
 [[page.button]]
 pos = 14

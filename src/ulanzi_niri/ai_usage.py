@@ -2061,7 +2061,11 @@ def render_widget(
     if widget.icon:
         icon = _load_corner_icon(widget.icon, 40)
 
-    font = load_font(28)
+    label_width = max_width - (icon.width + 8 if icon is not None else 0)
+    label_size = 28
+    while label_size > 12 and draw.textlength(label, font=load_font(label_size)) > label_width:
+        label_size -= 2
+    font = load_font(label_size)
     bbox = draw.textbbox((0, 0), label, font=font)
     label_h = bbox[3] - bbox[1]
     icon_center = padding + icon.height // 2 if icon is not None else None

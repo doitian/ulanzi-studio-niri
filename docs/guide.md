@@ -328,7 +328,7 @@ python3 -m venv ~/.local/share/ulanzi-niri-venv
 
 Alternatively, use `uv tool install ulanzi-studio-niri` and `ulanzi-niri setup`.
 No repository checkout is needed. The package includes the example config,
-udev rule, and systemd service template. Icons are not bundled.
+udev rule, and systemd service template. Only the agent and usage widget icons are bundled.
 
 Setup creates the example config if missing and installs, enables, and starts
 the systemd user service. It checks the installed udev rule and asks you to run
@@ -394,8 +394,13 @@ Icon names in `[[page.button]]` are resolved in this order, first match
 wins:
 
 1. `~/.config/ulanzi-niri/icons/<name>` — your own overrides
-2. `~/.local/share/icons/`, `/usr/share/icons/`, `/usr/share/pixmaps/` —
+2. On macOS, the icon of an installed app: `Safari.app`, or an absolute path to
+   any `.app`. `claude-desktop` and `chatgpt` use the Claude and ChatGPT
+   apps when installed
+3. `~/.local/share/icons/`, `/usr/share/icons/`, `/usr/share/pixmaps/` —
    freedesktop icon directories, searched recursively
+4. The bundled widget icons: `antigravity`, `chatgpt`, `claude-desktop`, `gemini`,
+   `moonshot`, `omp`, `opencode`, `pi`, `radius`, `utilities-terminal`, `xai`
 
 A name with an extension (`firefox.png`) matches that filename anywhere
 under the search roots. A bare name (`firefox`) matches `firefox.png` or
