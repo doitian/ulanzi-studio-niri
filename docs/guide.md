@@ -435,7 +435,8 @@ at startup; on a live reload it logs the error and keeps the previous config.
 | `media` `play`, `pause`, `stop`, or `player` | Rejected |
 | `url` | `open` |
 
-GPU usage in the `stats` tile reads 0, as on any machine without an NVIDIA GPU.
+The `stats` tile reports memory as Activity Monitor does, and GPU usage from the
+graphics driver.
 
 ### Keystrokes
 

@@ -9,7 +9,7 @@ from datetime import datetime
 
 import psutil
 
-from . import host, macos_memory
+from . import host, macos_gpu, macos_memory
 
 try:
     import pynvml
@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 _nvml_lock = threading.Lock()
 _nvml_state: str = "unknown"  # "unknown" | "ready" | "failed"
 _nvml_handle: object | None = None
+_macos_gpu = macos_gpu.UtilizationReader()
 
 
 @dataclass
@@ -56,7 +57,13 @@ def memory_percent() -> int:
 
 
 def gpu_percent() -> int:
-    """GPU utilization percent (0..100) or 0 when no NVIDIA GPU is available."""
+    """GPU utilization percent (0..100), or 0 without a macOS or NVIDIA GPU to read."""
+    if host.is_macos():
+        try:
+            return _macos_gpu.percent()
+        except OSError:
+            log.debug("GPU usage unavailable", exc_info=True)
+            return 0
     if not _ensure_nvml():
         return 0
     assert _nvml_handle is not None
