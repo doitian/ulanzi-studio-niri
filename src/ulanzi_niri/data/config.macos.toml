@@ -6,7 +6,8 @@
 #   Encoders are [[page.encoder]] with index 0..2.
 #
 # `icon` takes an installed app ("Safari.app"), an SF Symbol ("sf:clipboard"),
-# an absolute path (.icns, .png, .svg), a file name in ~/.config/ulanzi-niri/icons/, or a bundled widget icon ("radius").
+# an absolute path (.icns, .png, .svg), a file name in ~/.config/ulanzi-niri/icons/,
+# or a bundled widget icon ("radius").
 # niri actions are rejected on macOS.
 
 [device]
@@ -24,12 +25,42 @@ default = true
 
 [[page.button]]
 pos = 0
+label = "Herdr"
+icon = "Herdr.app"
+on_press = { type = "exec", cmd = "open -a 'Herdr'" }
+
+[[page.button]]
+pos = 1
+label = "Dia"
+icon = "Dia.app"
+on_press = { type = "exec", cmd = "open -a 'Dia'" }
+
+[[page.button]]
+pos = 2
+label = "Pi Roam"
+icon = "Pi Roam.app"
+on_press = { type = "exec", cmd = "open -a 'Pi Roam'" }
+
+[[page.button]]
+pos = 3
+label = "Claude Duet"
+icon = "Claude Duet.app"
+on_press = { type = "exec", cmd = "open -a 'Claude Duet'" }
+
+[[page.button]]
+pos = 4
+label = "Obsidian"
+icon = "Obsidian.app"
+on_press = { type = "exec", cmd = "open -a 'Obsidian'" }
+
+[[page.button]]
+pos = 10
 label = "Term"
 icon = "Terminal.app"
 on_press = { type = "exec", cmd = "open -a Terminal" }
 
 [[page.button]]
-pos = 1
+pos = 11
 label = "Web"
 icon = "Safari.app"
 on_press = { type = "url", url = "https://www.google.com" }
@@ -103,19 +134,19 @@ layer = "home"
 
 [[page.agent_status]]
 pos = 0
-agent = "claude"
-
-[[page.agent_status]]
-pos = 1
 agent = "pi"
 
 [[page.agent_status]]
+pos = 1
+agent = "agy"
+
+[[page.agent_status]]
 pos = 2
-agent = "omp"
+agent = "claude"
 
 [[page.agent_status]]
 pos = 3
-agent = "agy"
+agent = "omp"
 
 [[page.agent_status]]
 pos = 4
@@ -123,39 +154,6 @@ agent = "all"
 
 [[page.ai_usage]]
 pos = 5
-provider = "claude"
-limit = "five_hour"
-icon = "claude-desktop"
-
-[[page.ai_usage]]
-pos = 6
-provider = "claude"
-limit = "seven_day"
-icon = "claude-desktop"
-gauge = "bars"
-
-[[page.ai_usage]]
-pos = 7
-provider = "codex"
-limit = "seven_day"
-icon = "chatgpt"
-gauge = "bars"
-
-[[page.ai_usage]]
-pos = 8
-provider = "agy"
-limit = "five_hour"
-icon = "antigravity"
-
-[[page.ai_usage]]
-pos = 9
-provider = "agy"
-limit = "weekly"
-icon = "antigravity"
-gauge = "bars"
-
-[[page.ai_usage]]
-pos = 10
 provider = "radius"
 limit = "monthly"
 label = "MONTH"
@@ -163,10 +161,50 @@ icon = "radius"
 gauge = "bars"
 
 [[page.ai_usage]]
-pos = 11
+pos = 6
+provider = "agy"
+limit = "weekly"
+icon = "antigravity"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 7
+provider = "claude"
+limit = "seven_day"
+icon = "claude-desktop"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 8
+provider = "claude"
+limit = "seven_day_fable"
+icon = "claude-desktop"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 9
+provider = "codex"
+limit = "seven_day"
+icon = "chatgpt"
+gauge = "bars"
+
+[[page.ai_usage]]
+pos = 10
 provider = "radius"
 limit = "balance"
 icon = "radius"
+
+[[page.ai_usage]]
+pos = 11
+provider = "agy"
+limit = "five_hour"
+icon = "antigravity"
+
+[[page.ai_usage]]
+pos = 12
+provider = "claude"
+limit = "five_hour"
+icon = "claude-desktop"
 
 [[page.button]]
 pos = 14
