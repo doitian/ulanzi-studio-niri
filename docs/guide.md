@@ -4,8 +4,9 @@ For a quick start, see the [README](../README.md).
 
 ## Overview
 
-A Linux daemon that drives the **Ulanzi Stream Controller D200X** and integrates
-it with the [Niri](https://github.com/YaLTeR/niri) Wayland compositor.
+A Linux and macOS daemon that drives the **Ulanzi Stream Controller D200X** and integrates
+it with the [Niri](https://github.com/YaLTeR/niri) Wayland compositor on Linux.
+See [macOS](#macos) for what differs there.
 
 Buttons can:
 
@@ -26,8 +27,8 @@ USB keepalive; see [AU05 keepalive](#au05-keepalive).
 
 ## AI usage widgets
 
-LCD buttons can show remaining Claude, Codex, OpenCode Go, Kimi Code, and
-xAI (Grok) plan usage, plus the Moonshot (Kimi API) account balance. The daemon reads credentials
+LCD buttons can show remaining Claude, Codex, Antigravity, Radius, OpenCode Go,
+Kimi Code, and xAI (Grok) plan usage, plus the Moonshot (Kimi API) account balance. The daemon reads credentials
 maintained by `claude /login`, `codex login`, `/login` inside Kimi CLI, and
 OpenCode `/connect`, then
 fetches usage directly from each provider. Configure one `[[page.ai_usage]]` per
@@ -42,6 +43,37 @@ limit = "five_hour"          # five_hour | seven_day | seven_day_fable (Claude)
 label = "5H"
 icon = "claude-desktop"
 ```
+
+Claude and Codex use the first login that works, in this order:
+
+| Provider | 1 | 2 | 3 |
+| --- | --- | --- | --- |
+| `claude` | Claude Code | `pi` (`anthropic`) | `omp` (`anthropic`) |
+| `codex` | Codex CLI | `pi` (`openai-codex`) | `omp` (`openai-codex`) |
+
+The next login is tried only when one is missing, expired, or rejected, not on
+rate limits or network errors. pi and omp tokens come from
+`pi auth print-bearer-token` and `omp token`, so those tools refresh their own
+logins. On macOS, Claude Code keeps its login in the Keychain; the daemon only
+reads it, and an expired one is skipped until `claude` refreshes it.
+
+Antigravity (`agy`) reports the Gemini quota from `agy usage --json`. Radius
+uses pi's login (`pi auth login radius`):
+
+```toml
+[[page.ai_usage]]
+pos = 3
+provider = "agy"
+limit = "five_hour"         # five_hour | weekly
+
+[[page.ai_usage]]
+pos = 4
+provider = "radius"
+limit = "monthly"           # monthly (your membership credit) | balance (organization credit)
+```
+
+These CLIs must be on the daemon's PATH. With `http_proxy` set they get it
+through `HTTPS_PROXY`, but honoring it is up to each CLI.
 
 OpenCode Go provides `rolling`, `weekly`, and `monthly` windows:
 
@@ -192,7 +224,7 @@ manual-refresh throttle and does not start another fetch while one is running.
 Read the updated cache with `ulanzi-niri ai-usage --json` after the refresh
 finishes; reading while it is running returns the previous result.
 The raw control socket request is `refresh-ai-usage\n`, sent to
-`$XDG_RUNTIME_DIR/ulanzi-niri.sock`; its reply is `OK refresh-requested\n`.
+`$XDG_RUNTIME_DIR/ulanzi-niri.sock` (on macOS, in `getconf DARWIN_USER_TEMP_DIR`); its reply is `OK refresh-requested\n`.
 For a refresh followed by its result, send `ai-usage --refresh\n` instead.
 
 ## Agent status
@@ -369,6 +401,56 @@ A name with an extension (`firefox.png`) matches that filename anywhere
 under the search roots. A bare name (`firefox`) matches `firefox.png` or
 `firefox.xpm`, preferring the largest available pixel size (parsed from
 `NxN` directory components). SVG icons are supported and preferred over raster matches in system themes.
+
+## macOS
+
+```sh
+uv tool install ulanzi-studio-niri
+ulanzi-niri setup
+ulanzi-niri doctor
+```
+
+`setup` writes the [macOS example config](../src/ulanzi_niri/data/config.macos.toml)
+and a launchd agent, `~/Library/LaunchAgents/io.github.doitian.ulanzi-niri.plist`,
+which logs to `~/Library/Logs/ulanzi-niri.log`. The agent keeps the `PATH` of the
+shell that ran `setup`; run it again after moving tools. The D200X needs no
+permission or admin setup. Quit Ulanzi Studio first, since both would drive the deck.
+SVG icons need `brew install cairo`.
+
+Config that depends on niri fails to load, with every offending binding listed.
+That covers `niri` actions and `exec` commands that run `niri`. The daemon exits
+at startup; on a live reload it logs the error and keeps the previous config.
+
+| Action | On macOS |
+| --- | --- |
+| `keys` | [Hammerspoon](https://www.hammerspoon.org); `wtype` and `ydotool` are rejected |
+| `media` `vol-up`, `vol-down`, `mute` | `osascript` |
+| `media` `play-pause`, `next`, `prev` | Media keys through Hammerspoon |
+| `media` `play`, `pause`, `stop`, or `player` | Rejected |
+| `url` | `open` |
+
+GPU usage in the `stats` tile reads 0, as on any machine without an NVIDIA GPU.
+
+### Keystrokes
+
+Install Hammerspoon, allow it under System Settings > Privacy & Security >
+Accessibility, and add `require("hs.ipc")` to `~/.hammerspoon/init.lua`. Then use
+`combo` for one shortcut or `keys` to type text:
+
+```toml
+on_press = { type = "keys", combo = "cmd+shift+4" }
+on_press = { type = "keys", keys = "hello" }
+```
+
+Modifiers are `cmd`, `alt`, `ctrl`, `shift`, and `fn`; key names are those of
+[`hs.keycodes.map`](https://www.hammerspoon.org/docs/hs.keycodes.html#map).
+`combo` is macOS-only.
+
+### AU05
+
+The AU05's input interface is also a keyboard, so opening it needs Input
+Monitoring permission (System Settings > Privacy & Security) for the program that
+runs the daemon: your terminal, or the Python binary in the launchd agent.
 
 ## Keyboard control
 

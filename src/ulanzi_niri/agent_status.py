@@ -72,6 +72,8 @@ _DEFAULT_ICONS = {
     "opencode": "opencode",
     "grok": "xai",
     "pi": "pi",
+    "omp": "omp",
+    "agy": "antigravity",
 }
 
 _BAR_HEIGHT = 10

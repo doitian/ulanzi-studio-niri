@@ -195,6 +195,28 @@ wheels = [
 ]
 
 [[package]]
+name = "hidapi"
+version = "0.16.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c0/9a/ee9ba032dd4461652ed0e4b58db9da04a6747f79a5841a0c0fc5ae1def67/hidapi-0.16.0.tar.gz", hash = "sha256:b5c05863d2beacd47a859b2ea161852e5b7e08ef18430fe8f305ec5283132cdc", size = 210846, upload-time = "2026-12-07T14:02:17.45Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/24/a2/8bba2b722bba006116ebc44b105862a73144e29b3d108a39b5c5758d9ed3/hidapi-0.16.0-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:44c5935ad10b3bee43fc3205112dd13691efba43a92dea883532889b7542da0d", size = 76712, upload-time = "2026-12-07T14:03:53.682Z" },
+    { url = "https://files.pythonhosted.org/packages/08/1d/58f71f2e84f5b1e0906158df7d1ef191d8c19d4c92e3d5b0d49232d186c1/hidapi-0.16.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:3cc4ea3efd62c6c0b1dd02b512ec5bbcb8403a10103eab6a84b792965d048ee2", size = 76178, upload-time = "2026-12-07T14:03:54.517Z" },
+    { url = "https://files.pythonhosted.org/packages/69/4e/204b8fbcbaf94890e98b5db95b26cbffc1b82b681dc05d21544a00b8076f/hidapi-0.16.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:d16f05d5ffa90752aece84852fb3ee66d6068fbf8d21339c9f2acbdc4d34751a", size = 75881, upload-time = "2026-12-07T14:04:04.868Z" },
+    { url = "https://files.pythonhosted.org/packages/46/ab/b3add3c1496afd59d66b9e08670920daed28b789c54ddbc59bd72a2c8524/hidapi-0.16.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:1f6653437bc5197631b4f9b0bc2588ba4f518d394db3464ada66f280fd83e850", size = 75682, upload-time = "2026-12-07T14:04:05.679Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/e8/47a4503780426edbfc959b5aaacd93e6815535073f8fe0bfbd1965b944a4/hidapi-0.16.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:af8d4744fc7d88c1b9493e29daadc93eb9a9609decddf20cb359ca61ad4ee8e4", size = 76420, upload-time = "2026-12-07T14:04:17.172Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/7b/65b39de294fd74cbf4932c6ad79afb7a50fb3135dd6700b06565c1805b81/hidapi-0.16.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:081aba22fcc99e8b144c0a341430c5b16ab09aa943739f15fc0d036975820de7", size = 75924, upload-time = "2026-12-07T14:04:18.043Z" },
+    { url = "https://files.pythonhosted.org/packages/47/d0/41252bb736191709cfc59a58688ac6f1e70158986299b71fc0d820a1cd6a/hidapi-0.16.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:f41caf96621d0eaaceead3fab827640890ed972d8da9f078f9d1e04612600d0d", size = 76829, upload-time = "2026-12-07T14:04:28.957Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/28/d84aa71d8c28c440f92375eef18d4dfea1bf7f1782c1f25083a23b34731d/hidapi-0.16.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:b2df6a0073b9d6e7fee6fded775bc8d0de9e9b3e60e5c8e221ccb75d4ebef5e3", size = 76541, upload-time = "2026-12-07T14:04:29.765Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/6a/cfd6120ecc0d198f097adf032992b6aa972ed1de9ab0f249fac0975adc00/hidapi-0.16.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:41b11294a88f24793274e6d7e0d029b5ec08324176d933741d4740375cf35382", size = 77962, upload-time = "2026-12-07T14:04:40.459Z" },
+    { url = "https://files.pythonhosted.org/packages/94/19/b8e02ed9f6c35ccf51c27d904d1f6676dda2f94ac745b6458ee1352eafa3/hidapi-0.16.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:827151bea8544487f4aaec6ee92dd3057e681a867ebe6211be62da4504ac822c", size = 78496, upload-time = "2026-12-07T14:04:41.31Z" },
+    { url = "https://files.pythonhosted.org/packages/98/8b/6c61df1ad671ddce1d9b78d593843bfcb15c5c7c237253ad27e200bff21d/hidapi-0.16.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:f94083d640ee445de0f30e02e144ee052537b920ae926510874137659cb75bb2", size = 76704, upload-time = "2026-12-07T14:04:51.493Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/04/5a8fe812b47288e2450c8a5adc6863b8d28a70ccdc159f04090a89462160/hidapi-0.16.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:e5a08f2421add93cf6f109d4835983a2a776d56e3b2937ce96731686621ce43a", size = 76220, upload-time = "2026-12-07T14:04:52.349Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/e3/22cb7e1eba2e8b89cf17d9d6b9c9433131f2298e307c6efc85d44ce9b536/hidapi-0.16.0-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:950ac3f6872ebb8b00e56c864b008a8cb3fa74984248606887d260d8ec9c3bd3", size = 77469, upload-time = "2026-12-07T14:05:02.735Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/ed/3492487e33701c365ee414daa523413c9a891f57e91c5b38102650841ae1/hidapi-0.16.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:1330b7425f43b977f6642f3408a773b943b41fa6e0a25d041918932b09b70062", size = 78144, upload-time = "2026-12-07T14:05:03.578Z" },
+]
+
+[[package]]
 name = "idna"
 version = "3.13"
 source = { registry = "https://pypi.org/simple" }
@@ -838,6 +860,7 @@ dependencies = [
     { name = "cairosvg" },
     { name = "construct" },
     { name = "deepdiff" },
+    { name = "hidapi", marker = "sys_platform == 'darwin'" },
     { name = "nvidia-ml-py" },
     { name = "pillow" },
     { name = "psutil" },
@@ -859,6 +882,7 @@ requires-dist = [
     { name = "cairosvg", specifier = ">=2.7" },
     { name = "construct", specifier = "~=2.10" },
     { name = "deepdiff", specifier = ">=7" },
+    { name = "hidapi", marker = "sys_platform == 'darwin'", specifier = ">=0.14" },
     { name = "nvidia-ml-py", specifier = ">=11" },
     { name = "pillow", specifier = ">=10" },
     { name = "psutil", specifier = ">=5.9" },

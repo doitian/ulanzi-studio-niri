@@ -15,6 +15,7 @@ import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .. import host
 from ..config import (
     Action,
     BrightnessAction,
@@ -26,7 +27,9 @@ from ..config import (
     PageAction,
     SmallWindowAction,
     UrlAction,
+    split_combo,
 )
+from . import hammerspoon
 
 if TYPE_CHECKING:
     from ..service import Service
@@ -51,6 +54,7 @@ async def _run_argv(argv: list[str], *, env: dict[str, str] | None = None, timeo
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,
             env=full_env,
@@ -156,14 +160,49 @@ async def _do_exec_background(action: ExecAction, ctx: ActionContext) -> None:
 
 
 async def _do_url(action: UrlAction) -> None:
-    opener = action.opener or "xdg-open"
+    opener = action.opener or ("open" if host.is_macos() else "xdg-open")
     if not shutil.which(opener):
         log.error("url opener not found: %s", opener)
         return
     await _run_argv([opener, action.url])
 
 
+async def _run_hammerspoon(script: str) -> None:
+    cli = hammerspoon.find_cli()
+    if cli is None:
+        log.error("Hammerspoon not found (install it and add require(\"hs.ipc\") to init.lua)")
+        return
+    await _run_argv(hammerspoon.argv(cli, script))
+
+
+async def _change_macos_volume(delta: int) -> None:
+    await _run_argv([
+        "osascript",
+        "-e", f"set v to (output volume of (get volume settings)) + ({delta})",
+        "-e", "if v < 0 then set v to 0",
+        "-e", "if v > 100 then set v to 100",
+        "-e", "set volume output volume v",
+    ])
+
+
+async def _do_media_macos(action: MediaAction) -> None:
+    if action.cmd == "mute":
+        await _run_argv([
+            "osascript",
+            "-e", "set volume output muted (not (output muted of (get volume settings)))",
+        ])
+    elif action.cmd == "vol-up":
+        await _change_macos_volume(action.step)
+    elif action.cmd == "vol-down":
+        await _change_macos_volume(-action.step)
+    else:
+        await _run_hammerspoon(hammerspoon.press_media_key(action.cmd))
+
+
 async def _do_media(action: MediaAction) -> None:
+    if host.is_macos():
+        await _do_media_macos(action)
+        return
     sub = action.cmd
     if sub == "mute":
         await _run_argv(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
@@ -183,6 +222,15 @@ async def _do_media(action: MediaAction) -> None:
 
 
 async def _do_keys(action: KeysAction) -> None:
+    if host.is_macos():
+        if action.combo is not None:
+            await _run_hammerspoon(hammerspoon.press_combo(*split_combo(action.combo)))
+        elif action.keys is not None:
+            await _run_hammerspoon(hammerspoon.type_text(action.keys))
+        return
+    if action.keys is None:
+        log.error("keys.combo requires macOS")
+        return
     backend = action.backend
     if backend == "auto":
         backend = "wtype" if shutil.which("wtype") else ("ydotool" if shutil.which("ydotool") else "auto")

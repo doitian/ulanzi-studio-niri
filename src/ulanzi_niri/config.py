@@ -5,13 +5,16 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shlex
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import unquote, urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from . import host
 from .protocol.ulanzi_d200x import (
     BUTTON_GEOMETRY,
     ENCODER_COUNT,
@@ -53,7 +56,7 @@ class ExecAction(_ActionBase):
 class UrlAction(_ActionBase):
     type: Literal["url"]
     url: str
-    opener: str | None = None  # override; defaults to xdg-open
+    opener: str | None = None  # override; defaults to xdg-open (open on macOS)
 
     @field_validator("url")
     @classmethod
@@ -83,10 +86,40 @@ class MediaAction(_ActionBase):
     step: int = 5  # percent step for volume
 
 
+_COMBO_MODIFIERS = ("cmd", "alt", "ctrl", "shift", "fn")
+
+
+def split_combo(combo: str) -> tuple[list[str], str]:
+    """Split ``"cmd+shift+4"`` into its modifiers and Hammerspoon key name."""
+    modifiers: list[str] = []
+    key = combo.strip().lower()
+    while True:
+        head, separator, rest = key.partition("+")
+        if not separator or head not in _COMBO_MODIFIERS:
+            break
+        modifiers.append(head)
+        key = rest
+    if not key or ("+" in key and key != "pad+"):
+        raise ValueError(
+            f"combo {combo!r} must be modifiers ({', '.join(_COMBO_MODIFIERS)}) "
+            "and one key joined by '+', e.g. cmd+shift+4"
+        )
+    return modifiers, key
+
+
 class KeysAction(_ActionBase):
     type: Literal["keys"]
-    keys: str
-    backend: Literal["auto", "wtype", "ydotool"] = "auto"
+    keys: str | None = None  # text to type
+    combo: str | None = None  # one shortcut, e.g. "cmd+shift+4" (macOS only)
+    backend: Literal["auto", "wtype", "ydotool", "hammerspoon"] = "auto"
+
+    @model_validator(mode="after")
+    def _validate(self) -> KeysAction:
+        if (self.keys is None) == (self.combo is None):
+            raise ValueError("keys action requires exactly one of keys or combo")
+        if self.combo is not None:
+            split_combo(self.combo)
+        return self
 
 
 class PageAction(_ActionBase):
@@ -186,6 +219,7 @@ PROVIDER_URLS = {
     "moonshot": "https://platform.kimi.com/console/account",
     "xai": "https://grok.com/?_s=usage",
     "kimi-code": "https://www.kimi.com/code/console",
+    "radius": "https://radius.earendil.com/o/-/billing",
 }
 
 
@@ -193,7 +227,7 @@ class UsageWidget(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pos: int
-    provider: Literal["claude", "codex", "opencode-go", "moonshot", "xai", "kimi-code"]
+    provider: Literal["claude", "codex", "opencode-go", "moonshot", "xai", "kimi-code", "agy", "radius"]
     account: str = ""  # empty = the provider's active account
     limit: Literal[
         "five_hour", "seven_day", "seven_day_fable", "rolling", "weekly", "monthly", "balance"
@@ -224,6 +258,8 @@ class UsageWidget(BaseModel):
             "moonshot": {"balance"},
             "xai": {"weekly"},
             "kimi-code": {"five_hour", "monthly"},
+            "agy": {"five_hour", "weekly"},
+            "radius": {"monthly", "balance"},
         }
         if self.limit not in allowed[self.provider]:
             raise ValueError(
@@ -487,15 +523,87 @@ def default_config_path() -> Path:
     return Path(base) / "ulanzi-niri" / "config.toml"
 
 
+_CS_DARWIN_USER_TEMP_DIR = 65537  # from <unistd.h>
+
+
 def control_socket_path() -> Path | None:
     runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime and host.is_macos():
+        runtime = os.confstr(_CS_DARWIN_USER_TEMP_DIR)
     if not runtime:
         return None
     return Path(runtime) / "ulanzi-niri.sock"
+
+
+class UnsupportedConfigError(ValueError):
+    """The config uses features that do not exist on this platform."""
+
+
+def _iter_actions(cfg: Config) -> Iterator[tuple[str, Action]]:
+    for page in cfg.page:
+        entries: list[tuple[str, BaseModel]] = [
+            *((f"button {b.pos}", b) for b in page.button),
+            *((f"encoder {e.index}", e) for e in page.encoder),
+        ]
+        if page.wide_tile is not None:
+            entries.append(("wide_tile", page.wide_tile))
+        for where, entry in entries:
+            for name, value in entry:
+                if isinstance(value, _ActionBase):
+                    yield f"page {page.name!r} {where} {name}", cast(Action, value)
+
+
+def _runs_niri(action: ExecAction) -> bool:
+    try:
+        argv = shlex.split(action.cmd) if isinstance(action.cmd, str) else action.cmd
+    except ValueError:
+        return False
+    return bool(argv) and Path(argv[0]).name == "niri"
+
+
+def _macos_problem(action: Action) -> str | None:
+    if isinstance(action, NiriAction):
+        return f"niri action {action.action!r} requires the niri compositor"
+    if isinstance(action, ExecAction) and _runs_niri(action):
+        return "exec runs niri, which requires the niri compositor"
+    if isinstance(action, KeysAction) and action.backend in {"wtype", "ydotool"}:
+        return f"keys backend {action.backend!r} is Linux-only; use 'hammerspoon'"
+    if isinstance(action, MediaAction):
+        if action.cmd in {"play", "pause", "stop"}:
+            return f"media cmd {action.cmd!r} is Linux-only; use 'play-pause'"
+        if action.player is not None:
+            return "media player selection is Linux-only"
+    return None
+
+
+def _linux_problem(action: Action) -> str | None:
+    if isinstance(action, KeysAction):
+        if action.backend == "hammerspoon":
+            return "keys backend 'hammerspoon' requires macOS"
+        if action.combo is not None:
+            return "keys combo requires macOS"
+    return None
+
+
+def _check_platform_support(cfg: Config) -> None:
+    check, name = (
+        (_macos_problem, "macOS") if host.is_macos() else (_linux_problem, "Linux")
+    )
+    problems = [
+        f"  {where}: {problem}"
+        for where, action in _iter_actions(cfg)
+        if (problem := check(action)) is not None
+    ]
+    if problems:
+        raise UnsupportedConfigError(
+            "\n".join([f"config uses features not supported on {name}:", *problems])
+        )
 
 
 def load_config(path: Path | None = None) -> Config:
     p = path or default_config_path()
     with open(p, "rb") as fp:
         data: dict[str, Any] = tomllib.load(fp)
-    return Config.model_validate(data)
+    cfg = Config.model_validate(data)
+    _check_platform_support(cfg)
+    return cfg

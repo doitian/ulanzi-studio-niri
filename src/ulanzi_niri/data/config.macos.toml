@@ -1,0 +1,174 @@
+# Example macOS config for ulanzi-niri (Ulanzi Stream Controller D200X).
+# Location: ~/.config/ulanzi-niri/config.toml
+#
+#   pos  0..4   row 0 LCD        pos 10..12  row 2 LCD (pos 13 is the wide tile)
+#   pos  5..9   row 1 LCD        pos 14..15  plain buttons, left and right
+#   Encoders are [[page.encoder]] with index 0..2.
+#
+# `icon` takes an absolute path (.icns, .png, .svg) or a file name in
+# ~/.config/ulanzi-niri/icons/. niri actions are rejected on macOS.
+
+[device]
+brightness = 70
+
+[label]
+color = "CDCDCD"
+size = 28
+
+# ----------------------------------------------------------------------- main page
+[[page]]
+name = "main"
+layer = "home"
+default = true
+
+[[page.button]]
+pos = 0
+label = "Term"
+icon = "/System/Applications/Utilities/Terminal.app/Contents/Resources/Terminal.icns"
+on_press = { type = "exec", cmd = "open -a Terminal" }
+
+[[page.button]]
+pos = 1
+label = "Web"
+on_press = { type = "url", url = "https://www.google.com" }
+
+# Shortcuts go through Hammerspoon. Modifiers: cmd, alt, ctrl, shift, fn.
+[[page.button]]
+pos = 5
+label = "Copy"
+on_press = { type = "keys", combo = "cmd+c" }
+
+[[page.button]]
+pos = 6
+label = "Paste"
+on_press = { type = "keys", combo = "cmd+v" }
+
+[[page.button]]
+pos = 7
+label = "Snip"
+on_press = { type = "keys", combo = "cmd+shift+4" }
+
+# `keys` types text instead.
+[[page.button]]
+pos = 8
+label = "Shrug"
+on_press = { type = "keys", keys = "¯\\_(ツ)_/¯" }
+
+[[page.button]]
+pos = 14
+label = "Prev"
+on_press = { type = "page", cycle = -1 }
+
+[[page.button]]
+pos = 15
+label = "Next"
+on_press = { type = "page", cycle = 1 }
+
+[page.wide_tile]
+mode = "stats"
+
+[[page.encoder]]
+index = 0
+label = "Vol"
+on_press = { type = "media", cmd = "mute" }
+on_rotate_cw = { type = "media", cmd = "vol-up", step = 2 }
+on_rotate_ccw = { type = "media", cmd = "vol-down", step = 2 }
+
+[[page.encoder]]
+index = 1
+label = "Track"
+on_press = { type = "media", cmd = "play-pause" }
+on_rotate_cw = { type = "media", cmd = "next" }
+on_rotate_ccw = { type = "media", cmd = "prev" }
+
+[[page.encoder]]
+index = 2
+label = "Bri"
+on_rotate_cw = { type = "brightness", delta = 5 }
+on_rotate_ccw = { type = "brightness", delta = -5 }
+
+# ----------------------------------------------------------------------- agents page
+# Row 0: agent-berth session counts. Rows 1 and 2: remaining model quota.
+[[page]]
+name = "agents"
+layer = "home"
+
+[[page.agent_status]]
+pos = 0
+agent = "claude"
+icon = ""
+
+[[page.agent_status]]
+pos = 1
+agent = "pi"
+icon = ""
+
+[[page.agent_status]]
+pos = 2
+agent = "omp"
+icon = ""
+
+[[page.agent_status]]
+pos = 3
+agent = "agy"
+icon = ""
+
+[[page.agent_status]]
+pos = 4
+agent = "all"
+icon = ""
+
+[[page.ai_usage]]
+pos = 5
+provider = "claude"
+limit = "five_hour"
+label = "Claude 5H"
+
+[[page.ai_usage]]
+pos = 6
+provider = "claude"
+limit = "seven_day"
+label = "Claude 7D"
+
+[[page.ai_usage]]
+pos = 7
+provider = "codex"
+limit = "seven_day"
+label = "Codex 7D"
+
+[[page.ai_usage]]
+pos = 8
+provider = "agy"
+limit = "five_hour"
+label = "AGY 5H"
+
+[[page.ai_usage]]
+pos = 9
+provider = "agy"
+limit = "weekly"
+label = "AGY 7D"
+
+[[page.ai_usage]]
+pos = 10
+provider = "radius"
+limit = "monthly"
+label = "Radius"
+
+[[page.ai_usage]]
+pos = 11
+provider = "radius"
+limit = "balance"
+label = "Rad PAYG"
+
+[[page.button]]
+pos = 14
+label = "Prev"
+on_press = { type = "page", cycle = -1 }
+
+[[page.button]]
+pos = 15
+label = "Next"
+on_press = { type = "page", cycle = 1 }
+
+[page.wide_tile]
+mode = "time-weekday"

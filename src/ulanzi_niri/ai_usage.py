@@ -17,7 +17,9 @@ import json
 import logging
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 from collections.abc import Awaitable, Callable
 from contextlib import closing
@@ -25,6 +27,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -41,6 +44,7 @@ from urllib.request import (
 
 from PIL import Image, ImageDraw
 
+from . import host
 from .config import UsageWidget, split_http_proxy
 from .icons import LABEL_BOTTOM_PADDING, _load_icon_image, resolve_icon_path
 from .icons import _font as load_font
@@ -105,6 +109,7 @@ _KIMI_USAGE_KEYS = {"limit_5h": "five_hour", "limit_month_total": "monthly"}
 # (green, yellow) minimum available balance; below yellow the widget turns red
 _MOONSHOT_BALANCE_THRESHOLDS = {"USD": (12.0, 6.0), "CNY": (70.0, 36.0)}
 _CURRENCY_SYMBOLS = {"USD": "$", "CNY": "¥"}
+_RADIUS_GATEWAY = "https://radius.pi.dev"
 _REFRESH_SKEW_SECONDS = 30
 
 
@@ -318,11 +323,20 @@ async def fetch_usage(timeout: float = 20.0, *, proxy: str = "") -> UsageFetchRe
             asyncio.to_thread(_fetch_moonshot, timeout),
             asyncio.to_thread(_fetch_xai, timeout),
             asyncio.to_thread(_fetch_kimi_code, timeout),
+            asyncio.to_thread(_fetch_agy, timeout),
+            asyncio.to_thread(_fetch_radius, timeout),
         ]
         try:
-            claude, codex, opencode_go, moonshot, xai, kimi_code = await asyncio.wait_for(
-                asyncio.gather(*tasks), timeout=timeout + 1
-            )
+            (
+                claude,
+                codex,
+                opencode_go,
+                moonshot,
+                xai,
+                kimi_code,
+                agy,
+                radius,
+            ) = await asyncio.wait_for(asyncio.gather(*tasks), timeout=timeout + 1)
         except TimeoutError:
             log.error("usage fetch timed out after %.0fs", timeout)
             return UsageFetchResult(FetchStatus.TIMEOUT)
@@ -336,6 +350,8 @@ async def fetch_usage(timeout: float = 20.0, *, proxy: str = "") -> UsageFetchRe
         "moonshot": moonshot,
         "xai": xai,
         "kimi-code": kimi_code,
+        "agy": agy,
+        "radius": radius,
     }
     status = (
         FetchStatus.ERROR
@@ -673,23 +689,156 @@ def _provider_error(message: str) -> dict:
     return {"error": f"{kind}: {message}"}
 
 
+def _run_cli(argv: list[str], timeout: float) -> str:
+    """Run a credential or usage CLI and return its stdout, which may be a secret."""
+    name = argv[0]
+    executable = shutil.which(name)
+    if executable is None:
+        raise RuntimeError(f"{name} token not found — `{name}` is not on PATH")
+    env = None
+    proxy = _http_proxy.get()
+    if proxy:
+        env = {k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}
+        env |= dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), proxy)
+    try:
+        result = subprocess.run(
+            [executable, *argv[1:]],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"`{name}` timed out") from None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"could not run `{name}`: {exc}") from exc
+    if result.returncode != 0:
+        raise RuntimeError(f"{name} token not found — `{name}` exited {result.returncode}")
+    return result.stdout.strip()
+
+
+@dataclass
+class _TokenSource:
+    name: str
+    get: Callable[[bool], str]  # called with force_refresh
+
+
+def _file_source(name: str, path: Path, resolve_token: Callable[..., str], timeout: float):
+    credential: dict = {}
+
+    def get(force_refresh: bool) -> str:
+        if not credential:
+            credential.update(_read_json(path))
+        return resolve_token(path, credential, timeout, force_refresh=force_refresh)
+
+    return _TokenSource(name, get)
+
+
+def _pi_source(provider: str, timeout: float) -> _TokenSource:
+    """pi refreshes and stores its own login, so its tokens are never rotated here."""
+
+    def get(force_refresh: bool) -> str:
+        if force_refresh:
+            raise RuntimeError(f"HTTP 401: pi's {provider} token was rejected")
+        token = _run_cli(["pi", "auth", "print-bearer-token", "--provider", provider], timeout)
+        if not token:
+            raise RuntimeError(f"pi {provider} token not found — run `pi auth login {provider}`")
+        return token
+
+    return _TokenSource("pi", get)
+
+
+def _omp_source(provider: str, timeout: float) -> _TokenSource:
+    """omp refreshes and stores its own login, so its tokens are never rotated here."""
+
+    def get(force_refresh: bool) -> str:
+        argv = ["omp", "token", provider, "--account", "1"]
+        token = _run_cli([*argv, "--force-refresh"] if force_refresh else argv, timeout)
+        if not token:
+            raise RuntimeError(f"omp {provider} token not found — run `omp login {provider}`")
+        return token
+
+    return _TokenSource("omp", get)
+
+
+def _claude_keychain_token(force_refresh: bool) -> str:
+    """Read Claude Code's macOS login, which only Claude Code itself refreshes."""
+    if force_refresh:
+        raise RuntimeError("HTTP 401: Claude Code's token was rejected")
+    raw = _run_cli(
+        ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w"], 5.0
+    )
+    try:
+        oauth = json.loads(raw)["claudeAiOauth"]
+        token, expires_at = oauth["accessToken"], float(oauth.get("expiresAt", 0)) / 1000
+    except (KeyError, TypeError, ValueError):
+        raise RuntimeError("claude token not found — run `claude /login`") from None
+    if expires_at and expires_at <= datetime.now(UTC).timestamp() + _REFRESH_SKEW_SECONDS:
+        raise RuntimeError("claude credential expired — run `claude` to refresh it")
+    return str(token)
+
+
+def _claude_sources(timeout: float) -> list[_TokenSource]:
+    path = Path.home() / ".claude" / ".credentials.json"
+    if host.is_macos() and not path.exists():
+        cli = _TokenSource("claude", _claude_keychain_token)
+    else:
+        cli = _file_source("claude", path, _claude_access_token, timeout)
+    return [cli, _pi_source("anthropic", timeout), _omp_source("anthropic", timeout)]
+
+
+def _codex_sources(timeout: float) -> list[_TokenSource]:
+    path = Path.home() / ".codex" / "auth.json"
+    return [
+        _file_source("codex", path, _codex_access_token, timeout),
+        _pi_source("openai-codex", timeout),
+        _omp_source("openai-codex", timeout),
+    ]
+
+
+def _request_from_sources(
+    url: str,
+    sources: list[_TokenSource],
+    timeout: float,
+    *,
+    extra_headers: dict[str, str] | None = None,
+) -> tuple[dict, _TokenSource]:
+    """Request ``url`` with the first login that works.
+
+    Only a missing, expired, or rejected login moves on to the next source; any
+    other failure (rate limit, network) would repeat there, so it is raised.
+    """
+    errors: list[str] = []
+    for source in sources:
+        try:
+            response = _request_json_retry_unauthorized(
+                url,
+                source.get(False),
+                timeout,
+                partial(source.get, True),
+                extra_headers=extra_headers,
+            )
+        except RuntimeError as exc:
+            if not _is_auth_error(_provider_error(str(exc))["error"]):
+                raise
+            log.info("%s login unusable for %s: %s", source.name, url, exc)
+            errors.append(str(exc))
+        else:
+            return response, source
+    raise RuntimeError("; ".join(errors))
+
+
 def _fetch_claude(timeout: float) -> dict:
     try:
-        path = Path.home() / ".claude" / ".credentials.json"
-        raw_credential = _read_json(path)
-        token = _claude_access_token(path, raw_credential, timeout)
         headers = {
             "Anthropic-Beta": "oauth-2025-04-20",
             # cedar_ember is only returned to a released claude-cli >= 2.1.280
             # in this exact User-Agent shape.
             "User-Agent": "claude-cli/2.1.288 (external, cli)",
         }
-        usage = _request_json_retry_unauthorized(
-            _CLAUDE_USAGE_URL,
-            token,
-            timeout,
-            lambda: _claude_access_token(path, raw_credential, timeout, force_refresh=True),
-            extra_headers=headers,
+        usage, _ = _request_from_sources(
+            _CLAUDE_USAGE_URL, _claude_sources(timeout), timeout, extra_headers=headers
         )
         limits: dict[str, dict] = {}
         for key in ("five_hour", "seven_day", "seven_day_sonnet"):
@@ -736,18 +885,19 @@ def _codex_window_key(seconds: int) -> str:
     return f"window_{seconds}s"
 
 
+def _codex_email(token: str) -> str:
+    profile = _jwt_claim(token, "https://api.openai.com/profile")
+    return str(profile.get("email") or "") if isinstance(profile, dict) else ""
+
+
+def _codex_cli_email() -> str:
+    tokens = _read_json(Path.home() / ".codex" / "auth.json").get("tokens")
+    return _jwt_email(str(tokens.get("id_token", ""))) if isinstance(tokens, dict) else ""
+
+
 def _fetch_codex(timeout: float) -> dict:
     try:
-        path = Path.home() / ".codex" / "auth.json"
-        raw_credential = _read_json(path)
-        tokens = raw_credential.get("tokens", {})
-        token = _codex_access_token(path, raw_credential, timeout)
-        usage = _request_json_retry_unauthorized(
-            _CODEX_USAGE_URL,
-            token,
-            timeout,
-            lambda: _codex_access_token(path, raw_credential, timeout, force_refresh=True),
-        )
+        usage, source = _request_from_sources(_CODEX_USAGE_URL, _codex_sources(timeout), timeout)
         rate_limit = usage.get("rate_limit")
         if not isinstance(rate_limit, dict):
             raise RuntimeError("codex usage response missing rate_limit object")
@@ -758,17 +908,12 @@ def _fetch_codex(timeout: float) -> dict:
                 continue
             key = _codex_window_key(int(window.get("limit_window_seconds", 0)))
             limits[key] = _limit(float(window.get("used_percent", 0)), window["reset_at"])
-        id_token = tokens.get("id_token", "") if isinstance(tokens, dict) else ""
-        account = _account(_jwt_email(str(id_token)), limits)
+        email = _codex_cli_email() if source.name == "codex" else _codex_email(source.get(False))
+        account = _account(email, limits)
         resets = _codex_resets(usage)
         if resets["count"] > 0:
             try:
-                details = _request_json_retry_unauthorized(
-                    _CODEX_RESET_CREDITS_URL,
-                    token,
-                    timeout,
-                    lambda: _codex_access_token(path, raw_credential, timeout, force_refresh=True),
-                )
+                details, _ = _request_from_sources(_CODEX_RESET_CREDITS_URL, [source], timeout)
             except RuntimeError as exc:
                 # The count stands without expiries.
                 log.warning("Codex reset credits fetch failed: %s", exc)
@@ -1365,6 +1510,86 @@ def _fetch_kimi_code(timeout: float) -> dict:
         return {"accounts": [_account("", limits)]}
     except (RuntimeError, TypeError, ValueError) as exc:
         log.warning("Kimi Code usage fetch failed: %s", exc)
+        return _provider_error(str(exc))
+
+
+_AGY_WINDOWS = {"5h": "five_hour", "weekly": "weekly"}
+
+
+def _agy_limits(payload: object) -> dict:
+    """Limits of the first ``agy usage --json`` group with quota (the Gemini models)."""
+    try:
+        groups = payload["command"]["data"]["groups"]  # type: ignore[index]
+        for group in groups:
+            limits = {
+                _AGY_WINDOWS[bucket["window"]]: _limit(
+                    100 - 100 * float(bucket["remaining_fraction"]), bucket["reset_time"]
+                )
+                for bucket in group["buckets"]
+                if bucket.get("window") in _AGY_WINDOWS
+            }
+            if limits:
+                return limits
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError("agy returned an unrecognized usage report") from exc
+    raise RuntimeError("agy usage report has no recognized windows")
+
+
+def _fetch_agy(timeout: float) -> dict:
+    try:
+        output = _run_cli(["agy", "usage", "--json"], timeout)
+        return {"accounts": [_account("", _agy_limits(json.loads(output)))]}
+    except (RuntimeError, ValueError) as exc:
+        log.warning("Antigravity usage fetch failed: %s", exc)
+        return _provider_error(str(exc))
+
+
+def _radius_gateway() -> str:
+    gateway = os.environ.get("PI_RADIUS_GATEWAY", "").strip() or _RADIUS_GATEWAY
+    if "://" not in gateway:
+        gateway = f"https://{gateway}"
+    return gateway.rstrip("/")
+
+
+def _radius_membership_limit(data: dict, principal_id: str) -> dict | None:
+    """The signed-in member's share of monthly membership credit, if they have a seat."""
+    membership, seats = data.get("membership"), data.get("seats")
+    if not isinstance(membership, dict) or not isinstance(seats, list):
+        return None
+    for seat in seats:
+        if not isinstance(seat, dict) or seat.get("principal_id") != principal_id:
+            continue
+        allowance = float(seat.get("allowance", 0))
+        if allowance <= 0:
+            return None
+        used = float(seat.get("used", 0))
+        return _limit(100 * used / allowance, membership["current_period_end"])
+    return None
+
+
+def _fetch_radius(timeout: float) -> dict:
+    try:
+        gateway = _radius_gateway()
+        token = _pi_source("radius", timeout).get(False)
+        context = _request_json(f"{gateway}/v1/context", token, timeout)
+        billing = f"{gateway}/v1/organizations/{context['organization']['id']}/billing"
+        balance = _request_json(f"{billing}/balance", token, timeout)
+        membership = _request_json(f"{billing}/membership", token, timeout)
+        limits = {
+            "balance": {
+                "remaining_amount": float(balance["balance"]["available"]),
+                "currency": str(balance.get("currency", "USD")),
+            }
+        }
+        monthly = _radius_membership_limit(membership, context["actor"]["principal_id"])
+        if monthly is not None:
+            limits["monthly"] = monthly
+        return {"accounts": [_account("", limits)]}
+    except KeyError as exc:
+        log.warning("Radius usage fetch failed: missing %s", exc)
+        return _provider_error(f"radius response missing {exc}")
+    except (RuntimeError, TypeError, ValueError) as exc:
+        log.warning("Radius usage fetch failed: %s", exc)
         return _provider_error(str(exc))
 
 

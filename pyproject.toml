@@ -15,12 +15,14 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS :: MacOS X",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Topic :: Desktop Environment :: Window Managers",
 ]
 dependencies = [
     "construct~=2.10",
+    "hidapi>=0.14; sys_platform == 'darwin'",
     "pydantic>=2",
     "pillow>=10",
     "cairosvg>=2.7",
