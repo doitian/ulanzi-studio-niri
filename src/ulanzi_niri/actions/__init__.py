@@ -175,8 +175,15 @@ async def _run_hammerspoon(script: str) -> None:
     await _run_argv(hammerspoon.argv(cli, script))
 
 
+async def _run_volume(script: str, fallback: list[str]) -> None:
+    """Prefer Hammerspoon, which skips the ~150 ms it takes osascript to start."""
+    cli = hammerspoon.find_cli()
+    if cli is None or await _run_argv(hammerspoon.argv(cli, script)) != 0:
+        await _run_argv(fallback)
+
+
 async def _change_macos_volume(delta: int) -> None:
-    await _run_argv([
+    await _run_volume(hammerspoon.change_volume(delta), [
         "osascript",
         "-e", f"set v to (output volume of (get volume settings)) + ({delta})",
         "-e", "if v < 0 then set v to 0",
@@ -187,7 +194,7 @@ async def _change_macos_volume(delta: int) -> None:
 
 async def _do_media_macos(action: MediaAction) -> None:
     if action.cmd == "mute":
-        await _run_argv([
+        await _run_volume(hammerspoon.toggle_mute(), [
             "osascript",
             "-e", "set volume output muted (not (output muted of (get volume settings)))",
         ])

@@ -39,6 +39,22 @@ def press_combo(modifiers: list[str], key: str) -> str:
     )
 
 
+def change_volume(delta: int) -> str:
+    unmute = " d:setOutputMuted(false)" if delta > 0 else ""
+    return (
+        "local d = hs.audiodevice.defaultOutputDevice() "
+        'local v = assert(d:outputVolume(), d:name() .. " has no volume control") '
+        f"d:setOutputVolume(math.max(0, math.min(100, math.floor(v + 0.5) + ({delta})))){unmute}"
+    )
+
+
+def toggle_mute() -> str:
+    return (
+        "local d = hs.audiodevice.defaultOutputDevice() "
+        'assert(d:setOutputMuted(not d:outputMuted()), d:name() .. " cannot be muted")'
+    )
+
+
 def press_media_key(cmd: str) -> str:
     event = f'hs.eventtap.event.newSystemKeyEvent("{MEDIA_KEYS[cmd]}", %s):post()'
     return f"{event % 'true'} {event % 'false'}"

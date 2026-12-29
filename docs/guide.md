@@ -430,7 +430,7 @@ at startup; on a live reload it logs the error and keeps the previous config.
 | Action | On macOS |
 | --- | --- |
 | `keys` | [Hammerspoon](https://www.hammerspoon.org); `wtype` and `ydotool` are rejected |
-| `media` `vol-up`, `vol-down`, `mute` | `osascript` |
+| `media` `vol-up`, `vol-down`, `mute` | Hammerspoon, or `osascript` without it |
 | `media` `play-pause`, `next`, `prev` | Media keys through Hammerspoon |
 | `media` `play`, `pause`, `stop`, or `player` | Rejected |
 | `url` | `open` |

@@ -111,8 +111,24 @@ async def test_keys_go_through_hammerspoon(run_argv):
 async def test_media(run_argv):
     await actions._do_media(MediaAction(type="media", cmd="vol-down", step=2))
     await actions._do_media(MediaAction(type="media", cmd="next"))
-    assert run_argv[0][0] == "osascript" and "(-2)" in run_argv[0][2]
+    assert "setOutputVolume" in run_argv[0][4] and "(-2)" in run_argv[0][4]
     assert 'newSystemKeyEvent("NEXT", true)' in run_argv[1][4]
+
+
+@pytest.mark.parametrize("cmd", ["vol-up", "mute"])
+async def test_volume_falls_back_to_osascript(macos_host, monkeypatch, cmd):
+    calls = []
+
+    async def run(argv, **_kwargs):
+        calls.append(argv[0])
+        return 1
+
+    monkeypatch.setattr(actions, "_run_argv", run)
+    monkeypatch.setattr(hammerspoon, "find_cli", lambda: "/bin/hs")
+    await actions._do_media(MediaAction(type="media", cmd=cmd))
+    monkeypatch.setattr(hammerspoon, "find_cli", lambda: None)
+    await actions._do_media(MediaAction(type="media", cmd=cmd))
+    assert calls == ["/bin/hs", "osascript", "osascript"]
 
 
 def test_control_socket_without_xdg_runtime_dir(macos_host, monkeypatch):

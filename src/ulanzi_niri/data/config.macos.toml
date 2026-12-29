@@ -118,11 +118,16 @@ on_press = { type = "media", cmd = "play-pause" }
 on_rotate_cw = { type = "media", cmd = "next" }
 on_rotate_ccw = { type = "media", cmd = "prev" }
 
+# Turn the third knob to change desktop, press it for Mission Control, or turn it
+# while pressed for deck brightness. Arrow shortcuts need fn, as on a real keyboard.
 [[page.encoder]]
 index = 2
-label = "Bri"
-on_rotate_cw = { type = "brightness", delta = 5 }
-on_rotate_ccw = { type = "brightness", delta = -5 }
+label = "Desktop"
+on_press = { type = "exec", cmd = "open -a 'Mission Control'" }
+on_rotate_cw = { type = "keys", combo = "ctrl+fn+right" }
+on_rotate_ccw = { type = "keys", combo = "ctrl+fn+left" }
+on_press_rotate_cw = { type = "brightness", delta = 5 }
+on_press_rotate_ccw = { type = "brightness", delta = -5 }
 
 # ----------------------------------------------------------------------- agents page
 # Row 0: agent-berth session counts. Rows 1 and 2: remaining model quota.
@@ -218,3 +223,27 @@ on_press = { type = "page", cycle = 1 }
 
 [page.wide_tile]
 mode = "time-weekday"
+
+# Knobs belong to a page, so they are repeated here.
+[[page.encoder]]
+index = 0
+label = "Vol"
+on_press = { type = "media", cmd = "mute" }
+on_rotate_cw = { type = "media", cmd = "vol-up", step = 2 }
+on_rotate_ccw = { type = "media", cmd = "vol-down", step = 2 }
+
+[[page.encoder]]
+index = 1
+label = "Track"
+on_press = { type = "media", cmd = "play-pause" }
+on_rotate_cw = { type = "media", cmd = "next" }
+on_rotate_ccw = { type = "media", cmd = "prev" }
+
+[[page.encoder]]
+index = 2
+label = "Desktop"
+on_press = { type = "exec", cmd = "open -a 'Mission Control'" }
+on_rotate_cw = { type = "keys", combo = "ctrl+fn+right" }
+on_rotate_ccw = { type = "keys", combo = "ctrl+fn+left" }
+on_press_rotate_cw = { type = "brightness", delta = 5 }
+on_press_rotate_ccw = { type = "brightness", delta = -5 }
