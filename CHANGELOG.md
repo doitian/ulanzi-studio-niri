@@ -5,9 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/doitian/ulanzi-studio-niri/compare/v2.1.0...HEAD)
+## [Unreleased](https://github.com/doitian/ulanzi-studio-niri/compare/v2.2.0...HEAD)
 
-## [2.2.0](https://github.com/doitian/ulanzi-studio-niri/compare/v2.1.0...HEAD) - Unreleased
+## [2.3.0](https://github.com/doitian/ulanzi-studio-niri/compare/v2.2.0...HEAD) - Unreleased
+
+### Added
+
+- support macOS (#14) ([2e122ee](https://github.com/doitian/ulanzi-studio-niri/commit/2e122eefe29113e400ed614482284f16cf59cb5f)).
+
+## [2.2.0](https://github.com/doitian/ulanzi-studio-niri/compare/v2.1.0...v2.2.0) - 2026-10-04
 
 ### Added
 
