@@ -31,9 +31,9 @@ on_press = { type = "exec", cmd = "open -a 'Herdr'" }
 
 [[page.button]]
 pos = 1
-label = "Dia"
-icon = "Dia.app"
-on_press = { type = "exec", cmd = "open -a 'Dia'" }
+label = "Safari"
+icon = "Safari.app"
+on_press = { type = "exec", cmd = "open -a 'Safari'" }
 
 [[page.button]]
 pos = 2
@@ -61,9 +61,9 @@ on_press = { type = "exec", cmd = "open -a Terminal" }
 
 [[page.button]]
 pos = 11
-label = "Web"
-icon = "Safari.app"
-on_press = { type = "url", url = "https://www.google.com" }
+label = "Chromium"
+icon = "Chromium.app"
+on_press = { type = "exec", cmd = "open -a 'Chromium'" }
 
 # Shortcuts go through Hammerspoon. Modifiers: cmd, alt, ctrl, shift, fn.
 [[page.button]]

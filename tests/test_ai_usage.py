@@ -392,6 +392,30 @@ def test_render_widget_keeps_provider_data_when_other_provider_failed(monkeypatc
     assert "Err" not in drawn
 
 
+def test_render_widget_shows_timeout_only_for_timed_out_provider(monkeypatch) -> None:
+    drawn: list[str] = []
+    monkeypatch.setattr(
+        ai_usage, "_draw_fit", lambda _draw, _center, text, *_args, **_kwargs: drawn.append(text)
+    )
+    providers = {
+        "claude": PROVIDERS["claude"],
+        "radius": {"error": "timeout: timed out after 20s"},
+    }
+
+    render_widget(
+        UsageWidget(pos=1, provider="claude", limit="five_hour"),
+        providers,
+        status=FetchStatus.ERROR,
+    )
+    render_widget(
+        UsageWidget(pos=2, provider="radius", limit="monthly"),
+        providers,
+        status=FetchStatus.ERROR,
+    )
+
+    assert drawn == ["80%", "TO"]
+
+
 def test_render_widget_corner_icon(tmp_path, monkeypatch) -> None:
     icon = tmp_path / "app.png"
     Image.new("RGB", (64, 64), (255, 255, 255)).save(icon)
@@ -1709,6 +1733,90 @@ async def test_fetch_usage_timeout(monkeypatch) -> None:
     result = await ai_usage.fetch_usage(timeout=0.1)
     assert result.status is FetchStatus.TIMEOUT
     assert result.data is None
+
+
+async def test_fetch_usage_keeps_other_providers_when_one_times_out(monkeypatch) -> None:
+    async def immediate(func, *args):
+        return func(*args)
+
+    def timed_out(_timeout: float) -> dict:
+        raise TimeoutError
+
+    monkeypatch.setattr(ai_usage.asyncio, "to_thread", immediate)
+    monkeypatch.setattr(ai_usage, "_fetch_claude", lambda _timeout: PROVIDERS["claude"])
+    monkeypatch.setattr(ai_usage, "_fetch_codex", timed_out)
+    monkeypatch.setattr(ai_usage, "_fetch_opencode_go", lambda _timeout: PROVIDERS["opencode-go"])
+    monkeypatch.setattr(ai_usage, "_fetch_moonshot", lambda _timeout: PROVIDERS["moonshot"])
+    monkeypatch.setattr(ai_usage, "_fetch_xai", lambda _timeout: PROVIDERS["xai"])
+    monkeypatch.setattr(ai_usage, "_fetch_kimi_code", lambda _timeout: PROVIDERS["kimi-code"])
+    monkeypatch.setattr(ai_usage, "_fetch_agy", lambda _timeout: PROVIDERS["claude"])
+    monkeypatch.setattr(ai_usage, "_fetch_radius", lambda _timeout: PROVIDERS["moonshot"])
+
+    result = await ai_usage.fetch_usage(timeout=0.1)
+
+    assert result.status is FetchStatus.ERROR
+    providers = result.data["providers"]
+    assert providers["claude"] == PROVIDERS["claude"]
+    assert providers["codex"]["error"].startswith("timeout:")
+    assert ai_usage.resolve_timeout(providers, "claude", "") is False
+    assert ai_usage.resolve_timeout(providers, "codex", "") is True
+
+
+def test_deadline_budget_expires_across_sequential_requests(monkeypatch) -> None:
+    monkeypatch.setattr(ai_usage.time, "monotonic", lambda: 100.0)
+    token = ai_usage._deadline.set(101.0)
+    try:
+        assert ai_usage._remaining(20) == 1.0
+        assert ai_usage._remaining(20, cap=5.0) == 1.0
+        monkeypatch.setattr(ai_usage.time, "monotonic", lambda: 102.0)
+        with pytest.raises(RuntimeError, match="timed out"):
+            ai_usage._remaining(20)
+    finally:
+        ai_usage._deadline.reset(token)
+
+
+async def test_usage_fetcher_keeps_cached_usage_when_fetch_times_out(monkeypatch) -> None:
+    cached = ai_usage.UsageFetchResult(FetchStatus.OK, {"providers": PROVIDERS})
+
+    async def fake_fetch(timeout: float = 20.0, **_kwargs) -> ai_usage.UsageFetchResult:
+        return ai_usage.UsageFetchResult(FetchStatus.TIMEOUT)
+
+    monkeypatch.setattr(ai_usage, "fetch_usage", fake_fetch)
+    monkeypatch.setattr(ai_usage, "RETRY_BACKOFF_SECONDS", (3600,))
+    fetcher = UsageFetcher()
+    fetcher._result = cached
+
+    fetcher.refresh()
+    await fetcher._task
+
+    assert fetcher.get() == cached
+    assert fetcher._retry_task is not None
+    fetcher._cancel_retry()
+    await asyncio.sleep(0)
+
+
+async def test_usage_fetcher_retries_transient_failure_with_auth_error(monkeypatch) -> None:
+    async def fake_fetch(timeout: float = 20.0, **_kwargs) -> ai_usage.UsageFetchResult:
+        return ai_usage.UsageFetchResult(
+            FetchStatus.ERROR,
+            {
+                "providers": {
+                    "claude": {"error": "auth missing: claude token not found"},
+                    "radius": {"error": "timeout: timed out after 20s"},
+                }
+            },
+        )
+
+    monkeypatch.setattr(ai_usage, "fetch_usage", fake_fetch)
+    monkeypatch.setattr(ai_usage, "RETRY_BACKOFF_SECONDS", (3600,))
+    fetcher = UsageFetcher()
+
+    fetcher.refresh()
+    await fetcher._task
+
+    assert fetcher._retry_task is not None
+    fetcher._cancel_retry()
+    await asyncio.sleep(0)
 
 
 async def test_usage_fetcher_refreshes_in_background(monkeypatch) -> None:

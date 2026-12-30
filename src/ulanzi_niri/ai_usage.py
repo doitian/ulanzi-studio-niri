@@ -21,6 +21,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import closing
 from contextvars import ContextVar
@@ -121,6 +122,18 @@ class _HTTPStatusError(RuntimeError):
 
 # Set for the duration of a fetch so worker threads use the same proxy.
 _http_proxy: ContextVar[str] = ContextVar("ai_usage_http_proxy", default="")
+# Deadline shared by all sequential requests of one provider.
+_deadline: ContextVar[float | None] = ContextVar("ai_usage_deadline", default=None)
+
+
+def _remaining(timeout: float, cap: float | None = None) -> float:
+    deadline = _deadline.get()
+    if deadline is not None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise RuntimeError("usage request timed out")
+        timeout = min(timeout, left)
+    return timeout if cap is None else min(timeout, cap)
 
 
 class _ForcedProxyHandler(BaseHandler):
@@ -275,18 +288,23 @@ class UsageFetcher:
 
     async def _run(self) -> None:
         result = await fetch_usage(proxy=self._http_proxy)
-        self._result = result
+        if result.status is FetchStatus.TIMEOUT and result.data is None and self._result is not None:
+            log.warning("usage fetch timed out; keeping cached usage")
+        else:
+            self._result = result
         self._fetched_at = asyncio.get_running_loop().time()
         log.debug("usage fetch complete: status=%s", result.status)
         await self._notify()
-        if (
-            result.status is FetchStatus.OK
-            or result_auth_denied(result.data)
-            or result_rate_limited(result.data)
-        ):
+        if result.status is FetchStatus.OK or not result_retryable(result.data):
             self._retry_attempt = 0
+            self._cancel_retry()
         else:
             self._schedule_retry()
+
+    def _cancel_retry(self) -> None:
+        task, self._retry_task = self._retry_task, None
+        if task is not None and not task.done():
+            task.cancel()
 
     def _schedule_retry(self) -> None:
         if self._retry_task is not None and not self._retry_task.done():
@@ -312,52 +330,83 @@ class UsageFetcher:
                 log.exception("usage update callback failed")
 
 
+async def _run_provider(name: str, fetcher: Callable[[float], dict], timeout: float) -> dict:
+    started = time.monotonic()
+    deadline = _deadline.set(started + timeout)
+    try:
+        value = await asyncio.wait_for(asyncio.to_thread(fetcher, timeout), timeout=timeout + 1)
+    except TimeoutError:
+        log.warning(
+            "%s usage fetch timed out after %.1fs (budget %.0fs)",
+            name,
+            time.monotonic() - started,
+            timeout,
+        )
+        return _provider_error(f"timed out after {timeout:.0f}s")
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "%s usage fetch failed after %.1fs: %s", name, time.monotonic() - started, exc
+        )
+        return _provider_error(str(exc))
+    finally:
+        _deadline.reset(deadline)
+    elapsed = time.monotonic() - started
+    if not isinstance(value, dict):
+        log.warning("%s usage fetch returned invalid data after %.1fs", name, elapsed)
+        return _provider_error(f"{name} usage fetch returned invalid data")
+    error = value.get("error")
+    if isinstance(error, str) and error:
+        log.info("%s usage fetch failed in %.1fs", name, elapsed)
+    elif elapsed >= 1.0:
+        log.info("%s usage fetch completed in %.1fs", name, elapsed)
+    else:
+        log.debug("%s usage fetch completed in %.1fs", name, elapsed)
+    return value
+
+
 async def fetch_usage(timeout: float = 20.0, *, proxy: str = "") -> UsageFetchResult:
     """Fetch all provider usage concurrently using their CLI credentials."""
+    started = time.monotonic()
     token = _http_proxy.set(proxy)
     try:
-        tasks = [
-            asyncio.to_thread(_fetch_claude, timeout),
-            asyncio.to_thread(_fetch_codex, timeout),
-            asyncio.to_thread(_fetch_opencode_go, timeout),
-            asyncio.to_thread(_fetch_moonshot, timeout),
-            asyncio.to_thread(_fetch_xai, timeout),
-            asyncio.to_thread(_fetch_kimi_code, timeout),
-            asyncio.to_thread(_fetch_agy, timeout),
-            asyncio.to_thread(_fetch_radius, timeout),
-        ]
-        try:
-            (
-                claude,
-                codex,
-                opencode_go,
-                moonshot,
-                xai,
-                kimi_code,
-                agy,
-                radius,
-            ) = await asyncio.wait_for(asyncio.gather(*tasks), timeout=timeout + 1)
-        except TimeoutError:
-            log.error("usage fetch timed out after %.0fs", timeout)
-            return UsageFetchResult(FetchStatus.TIMEOUT)
+        fetchers = {
+            "claude": _fetch_claude,
+            "codex": _fetch_codex,
+            "opencode-go": _fetch_opencode_go,
+            "moonshot": _fetch_moonshot,
+            "xai": _fetch_xai,
+            "kimi-code": _fetch_kimi_code,
+            "agy": _fetch_agy,
+            "radius": _fetch_radius,
+        }
+        results = await asyncio.gather(
+            *(_run_provider(name, fetcher, timeout) for name, fetcher in fetchers.items())
+        )
     finally:
         _http_proxy.reset(token)
 
-    providers = {
-        "claude": claude,
-        "codex": codex,
-        "opencode-go": opencode_go,
-        "moonshot": moonshot,
-        "xai": xai,
-        "kimi-code": kimi_code,
-        "agy": agy,
-        "radius": radius,
-    }
+    providers = dict(zip(fetchers, results, strict=True))
+    summary = ", ".join(
+        f"{name}="
+        + (
+            "timeout"
+            if _is_timeout_provider(value)
+            else "error"
+            if "error" in value
+            else "ok"
+        )
+        for name, value in providers.items()
+    )
+    elapsed = time.monotonic() - started
+    if all(_is_timeout_provider(value) for value in providers.values()):
+        log.error("usage fetch timed out after %.1fs: %s", elapsed, summary)
+        return UsageFetchResult(FetchStatus.TIMEOUT)
     status = (
         FetchStatus.ERROR
         if any("error" in value for value in providers.values())
         else FetchStatus.OK
     )
+    log.info("usage fetch finished in %.1fs: %s", elapsed, summary)
     return UsageFetchResult(status, {"providers": providers})
 
 
@@ -384,7 +433,7 @@ def _request_json(
     if extra_headers:
         headers.update(extra_headers)
     try:
-        with _urlopen(Request(url, headers=headers), timeout) as response:  # noqa: S310
+        with _urlopen(Request(url, headers=headers), _remaining(timeout)) as response:  # noqa: S310
             raw = response.read(1024 * 1024 + 1)
     except HTTPError as exc:
         detail = exc.read(512).decode("utf-8", "replace").strip()
@@ -429,7 +478,7 @@ def _post_form_json(
         method="POST",
     )
     try:
-        with _urlopen(request, min(timeout, 5.0)) as response:  # noqa: S310
+        with _urlopen(request, _remaining(timeout, cap=5.0)) as response:  # noqa: S310
             raw = response.read(1024 * 1024 + 1)
     except HTTPError as exc:
         detail = exc.read(512).decode("utf-8", "replace").strip()
@@ -684,6 +733,8 @@ def _provider_error(message: str) -> dict:
         for marker in ("token not found", "credential expired", "no refresh token")
     ):
         kind = "auth missing"
+    elif "timed out" in lowered or "timeout" in lowered:
+        kind = "timeout"
     else:
         kind = "request failed"
     return {"error": f"{kind}: {message}"}
@@ -706,7 +757,7 @@ def _run_cli(argv: list[str], timeout: float) -> str:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=_remaining(timeout),
             env=env,
         )
     except subprocess.TimeoutExpired:
@@ -1692,6 +1743,20 @@ def resolve_auth_error(providers: dict, provider: str, account: str) -> str | No
     return None
 
 
+def _is_timeout_provider(value: dict) -> bool:
+    error = value.get("error")
+    return isinstance(error, str) and error.startswith("timeout:")
+
+
+def resolve_timeout(providers: dict, provider: str, account: str) -> bool:
+    """Return whether a provider/account reported a timeout."""
+    p = providers.get(provider)
+    if isinstance(p, dict) and _is_timeout_provider(p):
+        return True
+    target = resolve_account(providers, provider, account)
+    return target is not None and _is_timeout_provider(target)
+
+
 _HTTP_STATUS_RE = re.compile(r"HTTP (\d{3})")
 
 
@@ -1762,6 +1827,29 @@ def result_rate_limited(data: dict | None) -> bool:
                     error = account.get("error")
                     if isinstance(error, str) and "rate limited: HTTP 429" in error:
                         return True
+    return False
+
+
+def result_retryable(data: dict | None) -> bool:
+    """True when a failed provider may recover without user action."""
+    if data is None:
+        return True
+    providers = data.get("providers")
+    if not isinstance(providers, dict):
+        return False
+    for provider in providers.values():
+        if not isinstance(provider, dict):
+            continue
+        errors = [provider.get("error")]
+        accounts = provider.get("accounts")
+        if isinstance(accounts, list):
+            errors.extend(a.get("error") for a in accounts if isinstance(a, dict))
+        for error in errors:
+            if not isinstance(error, str) or not error:
+                continue
+            if _is_auth_error(error) or "rate limited: HTTP 429" in error:
+                continue
+            return True
     return False
 
 
@@ -2053,6 +2141,7 @@ def render_widget(
     info = resolve_limit(providers, widget.provider, widget.account, widget.limit)
     http_status = resolve_http_status(providers, widget.provider, widget.account)
     auth_error = resolve_auth_error(providers, widget.provider, widget.account)
+    timeout_error = resolve_timeout(providers, widget.provider, widget.account)
     label = widget.label or _default_label(widget)
     cx = size // 2
     max_width = size - 2 * padding
@@ -2087,6 +2176,9 @@ def render_widget(
         color = _COLOR_RED
     elif auth_error is not None:
         pct = "401"
+        color = _COLOR_RED
+    elif timeout_error:
+        pct = "TO"
         color = _COLOR_RED
     elif info is None:
         if status is FetchStatus.ERROR:
